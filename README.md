@@ -1,0 +1,68 @@
+# carsex
+
+Bot para o servidor **Planeta Cobblemon** (Minecraft 1.21.1 com Cobblemon). Coleta os ovos
+de 4 pastures lado a lado, vende Magikarps no `/sts` a cada 2:05 e, depois de cada venda,
+traz Magikarps das Box 1 a 3 do PC para o time. Roda em segundo plano: manda as teclas e
+os cliques direto para a janela do jogo, sem usar o seu mouse nem o seu teclado.
+
+## Baixar
+
+**[carsex.zip, a versão mais nova](https://github.com/SamuelcCouto/botmine/releases/latest/download/carsex.zip)**
+([todas as versões](https://github.com/SamuelcCouto/botmine/releases))
+
+1. Extraia o zip (botão direito > Extrair tudo) e abra o `carsex.exe` da pasta `carsex`.
+2. Leia o `LEIA-ME.txt` que vem junto: como preparar o jogo, como usar e o que fazer se
+   algo não funcionar.
+
+Só funciona no Windows. Não precisa instalar nada.
+
+## Atualizar
+
+A versão que você tem aparece no painel, na primeira linha do registro (por exemplo,
+"carsex v3"). Quando sair uma nova:
+
+1. Feche o painel do carsex.
+2. Baixe o `carsex.zip` novo e troque só o `carsex.exe` da sua pasta pelo novo.
+3. Abra de novo. As vendas, o registro e as suas escolhas no painel continuam: ficam nos
+   outros arquivos da pasta.
+
+O que mudou em cada versão: [CHANGELOG.md](CHANGELOG.md).
+
+## O que ele nunca vende
+
+O Pokémon do slot 1 do time, shiny, Magikarp com IVs 100% e qualquer Pokémon cuja dica
+ele não consiga ler. Venda não tem volta.
+
+## Para quem mexe no código
+
+- Windows com Python 3.14 e Pillow (`pip install pillow`). O PyInstaller só é preciso
+  para gerar o exe.
+- `pythonw carsex.pyw` abre o painel direto do código.
+- [CLAUDE.md](CLAUDE.md): as regras combinadas e o mapa dos arquivos.
+  [FLUXO.md](FLUXO.md): como o jogo se comporta, as medidas da tela e o que já foi
+  testado.
+- Testes, na pasta do bot, com um jogo de mentira: `python testes\teste_vendedor.py`,
+  `python testes\teste_pausa.py`, `python testes\teste_pc.py`,
+  `python testes\teste_telas.py` e `python testes\teste_painel.py --escondido`. O
+  `testes\teste_painel_jogo.py` roda no jogo de verdade e vende de verdade.
+- O que fica só na sua máquina (está no `.gitignore`): vendas, sessões, registro,
+  preferências, gravação e depuração. As imagens de teste vão com o minimapa (as
+  coordenadas), o chat de outros jogadores e a barra de tarefas tapados.
+
+### Publicar uma versão
+
+1. Suba `VERSAO` em `lugares.py` e anote as mudanças no [CHANGELOG.md](CHANGELOG.md).
+2. Rode os testes e `python gerar_exe.py`: ele gera o exe, confere-o escondido e refaz o
+   `carsex.zip`.
+3. Faça o commit e o push, e publique a release com o zip (o nome `carsex.zip` não muda,
+   para o link "versão mais nova" continuar valendo):
+
+   ```
+   gh release create v4 carsex.zip --title "carsex v4" --notes "o que mudou"
+   ```
+
+## Créditos
+
+`ascii_original.png` é a fonte do Minecraft (Mojang) e `ascii.png` a de um pacote de
+recursos: o bot as usa só para reconhecer os textos do jogo. Minecraft, Cobblemon e o
+Planeta Cobblemon pertencem aos seus donos; este projeto não tem ligação com eles.

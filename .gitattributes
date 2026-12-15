@@ -1,0 +1,3 @@
+# Os arquivos vão para o repositório como estão: alguns usam CRLF, outros LF, e o
+# LEIA-ME.txt tem BOM. Assim o git não reescreve os finais de linha.
+* -text

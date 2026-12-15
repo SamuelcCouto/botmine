@@ -1,0 +1,20 @@
+# Os dados de quem usa o bot: ficam só na máquina de cada um
+vendas.csv
+sessoes.csv
+registro.txt
+registro_antigo.txt
+preferencias.json
+gravacao/
+depuracao/
+
+# O que os testes e o gerar_exe.py criam (o zip vai para as releases do GitHub)
+testes/saida/
+__pycache__/
+*.zip
+*.exe
+build/
+dist/
+*.spec
+
+# As amostras antes de tapar o minimapa, o chat de outros jogadores e a barra de tarefas
+amostras_originais/

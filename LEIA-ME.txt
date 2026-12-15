@@ -1,0 +1,211 @@
+﻿CARSEX
+======
+
+Bot para o servidor Planeta Cobblemon (Minecraft 1.21.1). Ele coleta os ovos de 4
+pastures lado a lado, vende Magikarps no /sts a cada 2:05 (os 2 minutos do servidor
+mais 5 segundos de folga) e, depois de cada venda, traz Magikarps das Box 1, 2 e 3 do
+PC para o time.
+
+O que ele NUNCA vende: o Pokémon do slot 1 do time, shiny, Magikarp com IVs 100% e
+qualquer Pokémon cuja dica ele não consiga ler. Na dúvida, não vende. Venda não tem
+volta: arrume o time como explicado abaixo antes de ligar.
+
+Ele não mexe em nenhum arquivo do jogo (o servidor não permite) e não usa o seu mouse
+nem o seu teclado: manda as teclas e os cliques direto para a janela do Minecraft e
+lê a imagem dela. Dá para usar o PC normalmente enquanto ele roda.
+
+Só funciona no Windows. Não precisa instalar nada (nem Python).
+
+
+1. ABRIR (na primeira vez)
+--------------------------
+1. Baixe o "carsex.zip" da versão mais nova em
+       https://github.com/SamuelcCouto/botmine/releases/latest
+2. Clique com o botão direito em "carsex.zip" e escolha "Extrair tudo". Aberto de
+   dentro do zip, sem extrair, o bot não abre (ele não conseguiria guardar as vendas).
+3. Na pasta "carsex" que aparecer, dois cliques em "carsex.exe".
+4. Se aparecer "O Windows protegeu o computador": clique em "Mais informações" e
+   depois em "Executar assim mesmo". O Windows avisa assim de todo programa novo que
+   não tem assinatura digital. Num PC com controle dos pais, pode ser preciso pedir a
+   um adulto para liberar o programa.
+   Se o antivírus bloquear ou apagar o exe: programas novos feitos em Python às vezes
+   são confundidos com vírus. Confirme com quem te passou o bot que o arquivo é esse e
+   restaure-o pela quarentena do antivírus (num PC com controle dos pais, com um adulto).
+5. O bot guarda as vendas e o registro dentro dessa pasta: deixe a pasta num lugar
+   fixo (a área de trabalho, por exemplo).
+
+ATUALIZAR: a versão que você tem aparece no painel, na primeira linha do registro (por
+exemplo, "carsex v3"). As versões novas saem no endereço do item 1, com o que mudou em
+cada uma. Para atualizar, feche o painel, baixe o "carsex.zip" novo e troque só o
+"carsex.exe" da sua pasta pelo novo: os outros arquivos (as vendas, o registro, as suas
+escolhas no painel) ficam. Se você tinha o bot com o nome antigo ("Bot das pastures.exe"),
+ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
+
+
+2. PREPARAR O JOGO
+------------------
+- Jogo em inglês: Options > Language > English (US). O bot lê os textos do PC em
+  inglês (Party, Box 1). Em português, ele vende os Magikarps que estão no time, mas não
+  reconhece o PC e não traz outros.
+- Letra do jogo: o bot lê a letra original do Minecraft e a do pacote de recursos de quem
+  fez o bot. Se um pacote seu trocar a letra do jogo por outra, o bot não reconhece os
+  Magikarps e não vende: tire esse pacote (Options > Resource Packs).
+- Janela do Minecraft maximizada, sem tela cheia (F11 desligado). Funciona em qualquer
+  monitor e tamanho de tela, inclusive no segundo monitor; quanto maior a janela,
+  melhor. Só não minimize o jogo.
+- Aperte F3+P dentro do jogo até o chat mostrar "Pause on lost focus: disabled", para
+  ele não pausar quando você usa outra janela. O jogo guarda isso: depois, não aperte
+  de novo ao abrir o jogo (apertar outra vez liga a pausa).
+- GUI Scale em Auto (Options > Video Settings) é o melhor. Não ligue a fonte Unicode
+  (Force Unicode Font).
+- FOV em 110 ("Quake Pro"), como foi testado. Com outro FOV o bot se ajusta, mas as
+  pastures aparecem de outro tamanho e talvez não caibam todas na tela.
+- Chat como vem no jogo (Options > Chat Settings): Chat em "Shown", Chat Text Opacity
+  em 100% e Chat Text Size em 75% ou mais (o normal é 100%). Perto de reiniciar, o
+  servidor desativa o /sts, e o bot percebe isso lendo a mensagem no chat. Ao ligar, o
+  bot avisa se não consegue ler o chat.
+- Hotbar: a picareta no slot 1 (o bot a põe na mão; o ovo vai para outro slot).
+- Time: no slot 1, um Pokémon que fica (no time do dono do bot, um Litwick, que faz os
+  ovos chocarem 2x mais rápido). Nos slots 2 a 6, os Magikarps para vender.
+
+- AS CAIXAS DO PC: o bot só pega Magikarps das caixas chamadas "Box 1", "Box 2" e
+  "Box 3", com esses nomes (são os nomes que vêm no jogo; se você renomeou alguma,
+  volte para o nome de antes). Ele pega da Box 1 e passa para a 2 e a 3 quando a
+  anterior acaba. Shiny fica sempre na caixa, e as outras caixas o bot nunca mexe.
+  Ao abrir o PC, ele lê o nome da caixa e passa pelas setas até achar a que quer. Se
+  não achar as 3 em até 53 passadas, ele desliga e avisa que a configuração das boxes
+  está incorreta: confira se as caixas "Box 1", "Box 2" e "Box 3" existem.
+
+- O PC: o bot abre o PC com o comando /pc. Se o /pc não funcionar para você (no
+  servidor, ele é do VIP), coloque um bloco de PC colado nas pastures, na mesma
+  fileira delas: um logo à direita da 4ª pasture ou logo à esquerda da 1ª (ou os
+  dois). Fica assim, vendo de frente:
+       [PC] [pasture 1] [pasture 2] [pasture 3] [pasture 4] [PC]
+  Sem o /pc, o bot para na frente da pasture da ponta, anda 1 bloco até o PC e clica
+  nele com o botão direito (abre a mesma tela do /pc). Depois volta. Deixe o caminho
+  livre.
+
+- Personagem de frente para as 4 pastures, vendo as 4 inteiras, com os ninhos numa
+  fileira. Um pouco afastado é melhor: as 4 pastures com folga na tela, sem a mão do
+  personagem (embaixo, à direita) nem o painel do time (à esquerda) por cima delas. O
+  bot anda de lado, agachado, para ficar na frente de cada ninho: não deixe blocos no
+  caminho.
+- A mira (a cruz no meio da tela) na altura dos ninhos. O bot anda para os lados, mas não
+  levanta nem abaixa a câmera: com a mira na madeira acima dos ninhos, ele não pega os
+  ovos.
+- Parado nesse lugar, olhando para as pastures, marque a home "breed":
+       /sethome breed
+  Quando o servidor manda todo mundo para o spawn, o bot deixa de ver as pastures e
+  usa o /home breed para voltar. Logo depois de o servidor reiniciar, o /home pode
+  demorar a funcionar (ele responde "Teleportando..." e não teleporta): o bot insiste,
+  a cada 10 segundos nas primeiras 20 vezes e depois a cada 2 minutos, e segue vendendo
+  enquanto isso. Ele também usa o /home breed se a câmera ficar de lado para as
+  pastures, ou se passar 20 minutos "vendo" pastures sem nenhum ovo (o normal é um ovo
+  a cada 2 a 5 minutos). Depois que você joga, ele espera 5 minutos com você fora do
+  jogo antes de usar o /home: se você estiver jogando em outro lugar e trocar de
+  janela, ele não te puxa de volta.
+
+
+3. USAR
+-------
+- O painel tem Ligar e Desligar. Fechar o painel também desliga.
+- Enquanto você estiver no Minecraft, o bot espera. Depois que você sai dele (clica em
+  outra janela), e também depois de Ligar, ele espera mais um tempo antes de mexer no
+  jogo. Você escolhe esse tempo no painel, em "Voltar a agir depois que você sai do
+  Minecraft": Instantâneo, 10 s, 15 s, 30 s ou 1 min (sem escolher, 1 min). A escolha
+  vale na hora, mesmo com o bot ligado, e fica guardada para a próxima vez. Com 1
+  minuto, dá para dar uma olhada rápida em outra janela e voltar sem o bot mexer no seu
+  jogo; com um tempo curto, ele volta a render mais cedo, mas pode fechar um menu que
+  você deixou aberto ou estar com o /sts aberto quando você voltar.
+- Se você mexer o mouse dentro do jogo, a câmera gira: deixe o personagem de frente
+  para as pastures de novo antes de sair.
+- Com o jogo atrás de outra janela, passar o mouse por cima dele leva junto o cursor
+  do jogo. Enquanto o seu mouse mexe em cima do Minecraft, o bot não lê nem clica no
+  /sts e no PC: ele espera o mouse parar ou sair dali.
+- QUANTO O BOT RENDE, no painel:
+    em destaque     as moedas desde que você ligou o bot; embaixo, quantas vendas, há
+                    quanto tempo e, depois de 5 minutos ligado, a média por hora e
+                    por minuto.
+    Última hora     as moedas dos últimos 60 minutos.
+    Hoje            as moedas desde a meia-noite.
+    Vez anterior    quanto rendeu a vez anterior que o bot ficou ligado, para comparar
+    ligado          com a de agora.
+    Desde sempre    tudo o que o bot já vendeu nesta pasta.
+    Nesse ritmo     quanto o bot rende num dia inteiro ligado, e se está rendendo mais
+                    ou menos por hora que da vez anterior.
+    Aproveitamento  quantas das vendas possíveis ele fez (o máximo é 1 a cada 2:05):
+                    cai quando você joga (o bot espera) ou quando falta Magikarp.
+  E também os ovos coletados e quanto falta para a próxima venda. Se o bot parar
+  sozinho, o painel diz o motivo em vermelho.
+- Magikarp 100% fica no time e o bot não o vende: tirar do time é com você, à mão.
+- Um pouco antes de reiniciar, o servidor desativa o /sts ("O comando /sts está
+  desativado no momento.") e depois manda todos para o spawn. O bot percebe, segue
+  coletando os ovos e tenta o /sts de novo a cada 3 minutos. Depois do reinício, ele
+  volta com o /home breed e vende na hora. Enquanto isso, o painel mostra "O servidor
+  desativou o /sts" no lugar da contagem da próxima venda.
+- Longe das pastures, o bot não coleta: segue vendendo (mesmas regras), com Magikarps
+  das Box 1 a 3 (abrindo o PC só pelo /pc), e insiste no /home breed até voltar.
+  A caixa "Se em 1 hora o /home breed não trouxer as pastures de volta, seguir só
+  vendendo em vez de parar", no painel: desmarcada, depois de mais de 1 hora tentando
+  sem conseguir, o bot para e avisa; marcada, ele não para: segue vendendo e tentando
+  o /home breed a cada 2 minutos, e volta a coletar quando vir as pastures. Ela começa
+  desmarcada e pode ser mudada com o bot ligado.
+- Sem conseguir ver se há um menu aberto (a mira some em fundo cinza), o bot aperta
+  Esc: se abrir o menu de pausa, ele sabe que não havia menu e fecha a pausa com outro
+  Esc. Então é normal ver a pausa piscar de vez em quando.
+- O bot cria na pasta dele:
+    vendas.csv   todas as vendas. É dele que vem a hora da última venda e o "desde
+                 sempre": não apague nem edite com o bot ligado.
+    sessoes.csv  cada vez que o bot ficou ligado (para a "vez anterior").
+    registro.txt tudo o que o painel mostrou.
+    gravacao     a caixa-preta: cada tecla, clique e imagem, com a hora (eventos.txt),
+                 uma foto do jogo por minuto (fotos) e, quando o bot para sozinho, uma
+                 pasta com tudo o que houve nos últimos minutos (paradas). O botão
+                 "Salvar gravação" do painel guarda essa pasta na hora, sem desligar.
+    depuracao    imagens de quando algo não foi reconhecido.
+
+
+4. SE ALGO NÃO FUNCIONAR
+------------------------
+- Ao ligar, o painel mostra o jogo que o bot achou (o nome da janela, o programa e o
+  perfil), o tamanho da área do jogo, a GUI Scale e o FOV.
+- "o Minecraft não está aberto": o bot acha o jogo pela janela, em qualquer launcher.
+  Abra o jogo, sem minimizar, e ligue de novo.
+- "o Minecraft está minimizado": em tela cheia (F11), o jogo se minimiza quando você
+  troca de janela. Use a janela maximizada, sem F11.
+- "o jogo pausa quando você usa outra janela": aperte F3+P no jogo.
+- "o jogo volta sozinho para o menu de pausa": o F3+P ligou a pausa. Aperte F3+P no
+  jogo uma vez, até aparecer "Pause on lost focus: disabled".
+- "a configuração das boxes está incorreta": o bot não achou a caixa "Box 1", "Box 2"
+  ou "Box 3" no PC. Confira se as 3 existem, com esses nomes, e ligue de novo.
+- "o /pc não abriu" e "o PC ... das pastures não abriu": sem VIP, coloque o PC ao
+  lado das pastures, como no item 2, com o caminho livre.
+- "o /sts não abriu 5 vezes seguidas": se foi perto de o servidor reiniciar, o bot não
+  leu no chat que o /sts estava desativado. Confira o chat como no item 2. Se o /sts já
+  tinha aberto antes nessa vez ligada, o bot não para na 5ª: entende que o servidor não
+  está respondendo, tenta a cada 3 minutos e só para depois de 25 vezes ("o /sts não
+  abriu 25 vezes seguidas", mais de 1 hora).
+- "um menu não fecha": uma tela que o Esc não fecha ficou aberta por mais de 5 minutos
+  (nesse tempo, o bot espera e tenta de novo; o jogo carregando o mundo, por exemplo).
+  A pasta gravacao\paradas mostra qual era.
+- "o jogo foi desconectado do servidor", "o personagem morreu", "o jogo saiu do
+  servidor": entre de novo no servidor, volte para as pastures e ligue o bot.
+- Parou por outro motivo: a pasta gravacao\paradas mostra o que houve, imagem por
+  imagem. Para pedir ajuda, mande a pasta mais nova de lá (zipada) e o registro.txt
+  (ele diz a versão do bot) para quem te passou o bot.
+- "a janela do Minecraft está pequena demais": maximize a janela.
+- "o /pc não cabe na tela": escolha uma GUI Scale menor.
+- "não vejo as 4 pastures, nem depois do /home breed (50 tentativas, mais de 1 hora)":
+  confira a home (/sethome breed de frente para as pastures). Se foi um reinício longo
+  do servidor, marque a caixa "seguir só vendendo" do painel, e o bot não para.
+- "não achei o options.txt do jogo": o bot lê a pasta do jogo aberto, em qualquer
+  launcher; sem ela, procura o perfil "Planeta Cobblemon" do Modrinth ou um perfil com
+  "cobblemon" no nome. Sem nenhum, conta com GUI Scale Auto, FOV 110 e F3+P já
+  apertado.
+- Não vende nada, e o painel diz "não reconhecido" em slots com Magikarp: um pacote de
+  recursos trocou a letra do jogo (item 2). Se não for isso, mande a pasta depuracao e o
+  registro.txt para quem te passou o bot.
+- "o ovo continua lá" em todas as pastures: a mira está acima ou abaixo dos ninhos
+  (item 2).
+- O bot foi feito numa tela 1920x1080 e se ajusta às outras. Se numa tela diferente
+  ele não reconhecer alguma coisa, ele não vende e guarda a imagem em depuracao.
