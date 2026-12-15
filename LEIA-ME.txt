@@ -36,8 +36,9 @@ Só funciona no Windows. Não precisa instalar nada (nem Python).
 
 ATUALIZAR: a versão que você tem aparece no painel, na primeira linha do registro (por
 exemplo, "carsex v3"). As versões novas saem no endereço do item 1, com o que mudou em
-cada uma. Para atualizar, feche o painel, baixe o "carsex.zip" novo e troque só o
-"carsex.exe" da sua pasta pelo novo: os outros arquivos (as vendas, o registro, as suas
+cada uma. Para atualizar, feche o painel, baixe só o "carsex.exe" novo em
+    https://github.com/SamuelcCouto/botmine/releases/latest/download/carsex.exe
+e troque o da sua pasta por ele: os outros arquivos (as vendas, o registro, as suas
 escolhas no painel) ficam. Se você tinha o bot com o nome antigo ("Bot das pastures.exe"),
 ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
 

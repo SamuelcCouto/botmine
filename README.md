@@ -18,11 +18,13 @@ Só funciona no Windows. Não precisa instalar nada.
 
 ## Atualizar
 
+**[carsex.exe, a versão mais nova](https://github.com/SamuelcCouto/botmine/releases/latest/download/carsex.exe)**
+
 A versão que você tem aparece no painel, na primeira linha do registro (por exemplo,
 "carsex v3"). Quando sair uma nova:
 
 1. Feche o painel do carsex.
-2. Baixe o `carsex.zip` novo e troque só o `carsex.exe` da sua pasta pelo novo.
+2. Baixe só o `carsex.exe` pelo link acima e troque o da sua pasta por ele.
 3. Abra de novo. As vendas, o registro e as suas escolhas no painel continuam: ficam nos
    outros arquivos da pasta.
 
@@ -54,11 +56,12 @@ ele não consiga ler. Venda não tem volta.
 1. Suba `VERSAO` em `lugares.py` e anote as mudanças no [CHANGELOG.md](CHANGELOG.md).
 2. Rode os testes e `python gerar_exe.py`: ele gera o exe, confere-o escondido e refaz o
    `carsex.zip`.
-3. Faça o commit e o push, e publique a release com o zip (o nome `carsex.zip` não muda,
-   para o link "versão mais nova" continuar valendo):
+3. Faça o commit e o push, e publique a release com o zip e o exe (os nomes
+   `carsex.zip` e `carsex.exe` não mudam, para os links "versão mais nova" continuarem
+   valendo):
 
    ```
-   gh release create v4 carsex.zip --title "carsex v4" --notes "o que mudou"
+   gh release create v4 carsex.zip carsex.exe --title "carsex v4" --notes "o que mudou"
    ```
 
 ## Créditos

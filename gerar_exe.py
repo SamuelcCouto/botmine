@@ -84,6 +84,8 @@ def main():
             z.write(exe, f"{NOME}/{NOME}.exe")
             z.write(PASTA / "LEIA-ME.txt", f"{NOME}/LEIA-ME.txt")
         novo.replace(ZIP)
+        # o exe sozinho também, para a release: quem já tem a pasta baixa só ele
+        shutil.copy2(exe, PASTA / f"{NOME}.exe")
     with zipfile.ZipFile(ZIP) as z:
         print(f"{ZIP.name}: {ZIP.stat().st_size / 1e6:.1f} MB com " + ", ".join(z.namelist()))
 

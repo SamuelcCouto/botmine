@@ -72,8 +72,9 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 
 ## Versões e GitHub
 - Repositório público: https://github.com/SamuelcCouto/botmine (branch `main`). Os amigos
-  baixam o bot das releases. O link "versão mais nova" do README só funciona se o arquivo
-  da release se chamar sempre `carsex.zip`.
+  baixam o bot das releases: o `carsex.zip` na primeira vez e, para atualizar, só o
+  `carsex.exe` (o `gerar_exe.py` deixa os dois na pasta). Os links "versão mais nova" do
+  README e do LEIA-ME só funcionam se os arquivos da release se chamarem sempre assim.
 - Nunca vão para o git (estão no `.gitignore`): `vendas.csv`, `sessoes.csv`,
   `registro*.txt`, `preferencias.json`, `gravacao/`, `depuracao/`, `testes/saida/`, o exe
   e o zip. Amostra nova, só com o minimapa (coordenadas, bioma e nomes), o chat de outros
@@ -82,7 +83,8 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 - Cada leva de mudanças que vai para os amigos é uma versão: subir `VERSAO` em
   `lugares.py` (o painel a mostra), anotar no `CHANGELOG.md`, rodar os testes e o
   `gerar_exe.py`, fazer commit e push e publicar a release:
-  `gh release create vN carsex.zip --title "carsex vN" --notes "..."` (a tag é a versão).
+  `gh release create vN carsex.zip carsex.exe --title "carsex vN" --notes "..."` (a tag
+  é a versão).
 - Os commits usam o e-mail noreply do GitHub do dono (configurado só neste repositório),
   para o e-mail dele não ficar público.
 
