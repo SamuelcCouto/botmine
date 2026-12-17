@@ -434,3 +434,27 @@
   `preferencias.json`. Com Instantâneo, o bot volta a agir 1 a 2 s depois de você sair
   do jogo (o laço olha a cada segundo). Os 5 min antes do /home depois de você jogar
   (`CORTESIA`) não mudam.
+
+## O /carteira, o painel em abas e as opções novas (17/12/2026, v4)
+
+- A resposta do `/carteira` no chat (print do dono, `testes/amostras/carteira_chat.png`):
+  "Carteira:" em branco (251, 251, 251) e, uma por linha, "Moedas:", "Pontos:", "Almas:",
+  "Estrelas:" e "Coroas:". Na linha das moedas, o rótulo é (223, 167, 18) e o valor
+  (241, 215, 71), no formato brasileiro: "2.798.178,2". Cada linha tem a sua cor.
+- O bot lê a linha com `leitor.ler_no_chat`: acha o rótulo "Moedas:" na cor dele, como
+  o `no_chat` (pixel de fonte a pixel de fonte, nas 3 fases), e lê os caracteres
+  "0123456789.," na cor do valor, na mesma grade, a partir do fim de "Moedas: ". Com
+  duas respostas no chat, vale a de baixo. O recorte do chat é o mesmo do `/sts`
+  desativado (`vendedor.recorte_do_chat`).
+- O `/carteira` é o primeiro comando de cada ligada (depois do tempo para voltar a agir)
+  e depois vem a cada 5 min (`carteira.CADA`), longe da hora da venda (mais de 15 s
+  antes). Sem ler: de novo em 1 min; na 3ª seguida, a cada 15 min. O bot espera a
+  resposta até 4 s.
+- O rendimento do painel é a carteira agora menos a primeira; a média por hora usa os
+  momentos das duas leituras. Os cartões continuam pelas vendas (o `vendas.csv`).
+- "Só vender" (`Bot.so_vender`): o laço não chama a `rodada` (nem o `/home breed`), e o
+  PC abre só pelo `/pc`; um `/pc` que não abre não faz o bot desistir dele.
+- "Vender também os 100%" (`Vendedor.vender_100`, `regras.pode_vender(..., vender_100)`).
+- O painel usa o ttk com o tema "clam" (o único que aceita todas as cores), e as cores
+  de cada tema ficam em `painel.TEMAS`; a barra de título fica escura pelo
+  `DwmSetWindowAttribute` (atributo 20).

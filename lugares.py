@@ -19,4 +19,4 @@ DADOS = (Path(sys.executable).resolve().parent if EXE
 RECURSOS = Path(getattr(sys, "_MEIPASS", DADOS))
 # a cada versão nova para os amigos: subir aqui, anotar no CHANGELOG.md e publicar a
 # release com o carsex.zip (veja o README.md)
-VERSAO = "v3"
+VERSAO = "v4"

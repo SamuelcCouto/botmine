@@ -16,12 +16,17 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   não permite manipular arquivos do jogo. Ler o `options.txt` (F3+P, escala da interface
   e FOV) pode.
 - Venda não tem volta. Vender só Magikarp e nunca: o slot 1 (Litwick, que faz os ovos
-  chocarem 2x mais rápido), shiny, IVs 100% ou Pokémon cuja dica não deu para ler.
+  chocarem 2x mais rápido), shiny ou Pokémon cuja dica não deu para ler. IVs 100%, só
+  com a opção "Vender também os Magikarps 100%" marcada no painel (começa desmarcada;
+  pedida pelo dono na v4).
 - O bot fala com o jogo só por mensagens de janela (PostMessage) e lê a imagem por
   PrintWindow. Não usa o mouse nem o teclado de verdade: o dono usa o PC ao mesmo tempo.
 - Nada que disfarce o bot de jogador humano.
-- Tirar do time os Magikarps 100% fica com o dono, à mão, de propósito ("pra não ficar
-  anti jogo"). Não automatizar.
+- Com a opção de vender os 100% desmarcada, tirá-los do time fica com o dono, à mão, de
+  propósito ("pra não ficar anti jogo"). Não automatizar outro jeito de tirá-los.
+- O rendimento é medido pela carteira: o primeiro comando de cada ligada é o
+  `/carteira` (o servidor responde no chat "Moedas: 2.798.178,2"); o bot escreve "Você
+  começou a executar com X na carteira" e confere de novo a cada 5 min.
 - Ritmo do `/sts`: clicar no Pokémon 2:05 depois do V anterior (os 2 min do servidor mais
   5 s de folga).
 - Sem ver as pastures (o servidor manda todos para o spawn), o bot usa `/home breed`: a
@@ -42,18 +47,23 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 
 ## Como usar
 - Dois cliques em `carsex.pyw` ou no atalho "Abrir carsex", na área de trabalho, abrem o
-  painel: Ligar e Desligar. Fechar a janela também desliga.
-  O painel mostra o rendimento: a vez ligada em destaque (moedas, média por hora e por
-  minuto), cartões de última hora, hoje, vez anterior ligado (`sessoes.csv`) e desde
-  sempre, a projeção do dia, o aproveitamento (vendas feitas / possíveis, 1 a cada 2:05),
-  os ovos e a contagem até a próxima venda.
-  A caixa "seguir só vendendo": longe das pastures, o bot insiste no `/home breed` e
-  segue vendendo (abrindo o PC só pelo `/pc`); se em mais de 1 hora não voltar, marcada
-  ele segue assim, desmarcada ele para. As Box 1 a 3 valem sempre, marcada ou não.
-  Os botões "Voltar a agir depois que você sai do Minecraft" (Instantâneo, 10 s, 15 s,
-  30 s, 1 min; sem escolher, 1 min): o tempo sem você no jogo (e depois de Ligar) até o
-  bot mexer nele. Valem na hora, com o bot ligado, e ficam em `preferencias.json`.
-  "Salvar gravação" guarda o que houve nos últimos minutos.
+  painel. Em cima, sempre à vista: a situação, Ligar, Desligar e o botão do tema (claro
+  ou escuro). Fechar a janela também desliga. Três abas:
+  - Rendimento: em destaque, quanto a carteira subiu desde que ligou (sem leitura da
+    carteira, a soma das vendas), com quanto começou e quanto tem, a média por hora e
+    por minuto; cartões pelas vendas (última hora, hoje, vez anterior ligado, de
+    `sessoes.csv`, e desde sempre), a projeção do dia, o aproveitamento (vendas feitas /
+    possíveis, 1 a cada 2:05), os ovos e a contagem até a próxima venda.
+  - Registro: só o que o bot escreve.
+  - Configurações: valem na hora, com o bot ligado, e ficam em `preferencias.json`.
+    "Voltar a agir depois que você sai do Minecraft" (Instantâneo, 10 s, 15 s, 30 s,
+    1 min; sem escolher, 1 min): o tempo sem você no jogo (e depois de Ligar) até o bot
+    mexer nele. "Só vender, sem coletar": não coleta, não anda, não usa o `/home breed`;
+    vende e traz das Box 1 a 3 só pelo `/pc`. "Seguir só vendendo se as pastures não
+    voltarem": longe das pastures, o bot insiste no `/home breed` e segue vendendo
+    (abrindo o PC só pelo `/pc`); se em mais de 1 hora não voltar, marcada ele segue
+    assim, desmarcada ele para. "Vender também os Magikarps 100%". E "Salvar gravação",
+    que guarda o que houve nos últimos minutos. As Box 1 a 3 valem sempre.
 - `pythonw carsex.pyw --ligar --so-vendendo` abre o painel já ligado e com a
   caixa marcada (para religar sem clicar). Com `--minimizado`, ele abre minimizado e
   devolve o foco a quem o tinha: use sempre ao religar com o dono no PC (o Tk ignora o
@@ -92,13 +102,15 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 - `carsex.pyw`: os dois cliques que abrem o painel.
 - `README.md`: a página do GitHub (baixar, atualizar, desenvolver, publicar uma versão).
   `CHANGELOG.md`: o que mudou em cada versão.
-- `painel.py`: a janela e os indicadores. `coletor.py`: o laço (coleta, venda, PC; o PC ao
-  lado das pastures). `vendedor.py`: venda no /sts e as contas (vendas.csv, sessoes.csv).
+- `painel.py`: a janela (abas, temas) e os indicadores. `coletor.py`: o laço (o
+  /carteira, coleta, venda, PC; o PC ao lado das pastures). `carteira.py`: o /carteira
+  (manda e lê as moedas no chat). `vendedor.py`: venda no /sts e as contas (vendas.csv, sessoes.csv).
   `regras.py`: o que pode ser vendido. `pc.py`: das Box 1 a 3 para o time (acha as caixas
   pelo nome). `lugares.py`: onde ficam os dados (a pasta do bot ou do exe), os recursos
   (dentro do exe) e a versão (`VERSAO`). `gerar_exe.py`: o exe e o zip.
   `visao.py`: ninhos, ovos e menus na imagem. `leitor.py`: lê a dica do /sts e as mensagens
-  do chat (em qualquer tamanho do texto do chat) com as fontes que o bot conhece.
+  do chat (em qualquer tamanho do texto do chat; também um valor depois de um rótulo,
+  como as moedas) com as fontes que o bot conhece.
   `fundo.py`: teclas e cliques para a janela. `captura.py`: imagem da janela. `tela.py`:
   converte as posições, medidas na tela de referência (a do dono), para a tela atual; na
   de referência, devolve exatamente as medidas originais. `gravador.py`: a caixa-preta.
@@ -108,9 +120,11 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 - `vendas.csv`: todas as vendas (quando, slot, ivs, preço). Dá o total "desde sempre" e a
   hora da última venda, que segura a próxima. Não apagar nem editar com o bot ligado.
 - `sessoes.csv`: uma linha por vez que o bot ficou ligado (início, fim, vendas, moedas,
-  ovos), escrita ao desligar. Dá a "vez anterior ligado" do painel.
-- `preferencias.json`: o que se escolhe no painel e fica para a próxima vez (o tempo para
-  voltar a agir). Sem ele, 1 min.
+  ovos e, desde a v4, a carteira na primeira e na última leitura), escrita ao desligar.
+  Dá a "vez anterior ligado" do painel. As linhas de antes da v4 não têm a carteira: o
+  bot lê as colunas pela posição.
+- `preferencias.json`: o que se escolhe no painel e fica para a próxima vez (as
+  Configurações e o tema). Sem ele: 1 min, opções desmarcadas, tema claro.
 - `registro.txt`: tudo o que o painel mostrou (passou de 1 MB, vira `registro_antigo.txt`).
 - `gravacao/`: a caixa-preta. `eventos.txt` (cada tecla, clique, imagem e o que foi
   reconhecido, com milésimos), `fotos/` (uma por minuto, 3 h) e `paradas/` (uma pasta por
@@ -124,25 +138,30 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 ## Testes
 Na pasta do bot:
 - `python testes\teste_vendedor.py`: casos raros da venda (inclusive o `/sts` desativado
-  pelo servidor, com a imagem de verdade), com um jogo de mentira.
+  pelo servidor, com a imagem de verdade), a opção de vender os 100% e o `sessoes.csv`
+  antigo e novo, com um jogo de mentira.
 - `python testes\teste_painel.py`: o painel com o bot de verdade e um jogo de mentira (abre
   a janela por uns 20 s; com `--escondido`, roda sem mostrar a janela, para não tirar o
-  foco de quem está usando o PC), inclusive o tempo para voltar a agir trocado com o bot
-  ligado.
+  foco de quem está usando o PC), inclusive o `/carteira` como primeiro comando (com a
+  resposta de verdade), o tempo para voltar a agir, "só vender" e "vender os 100%"
+  trocados com o bot ligado, e o tema escuro.
 - `python testes\teste_telas.py`: outras telas e escalas de interface, com imagens do jogo
   redesenhadas, e a mensagem do `/sts` desativado no chat, desenhada como o jogo desenha
   (em cada tela e tamanho do texto do chat), nas duas fontes; as mensagens laranja do
   servidor no chat cheio (não são ninhos); imagens de uma outra máquina de verdade
   (`outra_maquina_*.png`), do spawn (`spawn_*.png`: nenhuma fileira) e das pastures na
-  luz laranja do fim de tarde (`pastures_luz_laranja.png`: os ovos).
+  luz laranja do fim de tarde (`pastures_luz_laranja.png`: os ovos); a resposta do
+  `/carteira` (a de verdade, `carteira_chat.png`, e desenhada em cada tela, tamanho do
+  chat e fonte).
 - `python testes\teste_pausa.py`: menu de pausa e telas fora do jogo (desenhadas, nas
   duas fontes, e uma real), `limpar_tela` (e a tela que o Esc não fecha, como o jogo
   carregando), o `/home breed` (e o servidor que demora a teleportar depois de
-  reiniciar) e a caixa-preta, com um jogo de mentira.
+  reiniciar), a caixa-preta e o laço (o `/carteira` primeiro, e o "só vender"), com um
+  jogo de mentira.
 - `python testes\teste_pc.py`: a busca das Box 1 a 3 (fora de ordem, faltando, 53
   passadas, o PC aberto na última caixa), o reabastecer (e a espera do slot vendido
-  aparecer vazio), o `/pc` e o PC ao lado das pastures, o ninho da mira e as contas do
-  painel, com um PC de mentira.
+  aparecer vazio), o `/pc` e o PC ao lado das pastures (e o "só vender", que não anda),
+  o ninho da mira e as contas do painel, com um PC de mentira.
 - `python testes\teste_painel_jogo.py`: no jogo de verdade, e vende de verdade. Só com o
   dono de acordo.
 

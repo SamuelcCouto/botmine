@@ -19,6 +19,7 @@ Rode na pasta do bot: python testes\\teste_pausa.py
 
 import shutil
 import sys
+import threading
 import time
 import types
 from pathlib import Path
@@ -427,6 +428,69 @@ time.sleep(1.1)
 gravador.parar_fotos()
 fotos = list((SAIDA / "gravacao" / "fotos").glob("*.jpg"))
 confere(len(fotos) >= 1, f"fotos periódicas: {len(fotos)} em 1 s (a cada 0,2 s no teste)")
+
+
+# ----- 5. o laço: o /carteira primeiro, e o "só vender" -----
+
+print("5. o laço: o /carteira primeiro e o só vender")
+
+
+def laco(so_vender, segundos=1.5):
+    """O laço do bot por uns segundos, com as ações de mentira: o que ele fez, em ordem."""
+    bot = coletor.Bot(False, respiro=0, so_vender=so_vender)
+    feito = []
+
+    def carteira():
+        feito.append("carteira")
+        bot.carteira_inicial = bot.carteira = 1000.0
+        bot.proxima_carteira = time.time() + 3600
+
+    def vender():
+        feito.append("venda")
+        bot.vendedor.proxima = time.time() + 3600
+
+    bot.conferir_carteira = carteira
+    bot.vendedor.tentar = vender
+    bot.vendedor.proxima = 0.0
+    bot.rodada = lambda: feito.append("coleta")
+    copias = (fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo)
+    fundo.motivo_para_esperar = lambda: None
+    fundo.pausa_ao_perder_foco = lambda: False
+    fundo.soltar_tudo = lambda todas=False: None
+    threading.Timer(segundos, bot.parar.set).start()
+    try:
+        bot._executar()
+    finally:
+        fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo = copias
+    return bot, feito
+
+
+# sem ler a carteira: tenta de novo em 1 min; na 3ª seguida, a cada 15 min
+import carteira  # noqa: E402
+bot = coletor.Bot(False)
+respostas = [None, None, None, 2798178.2, 2834178.2]
+copia = carteira.consultar
+carteira.consultar = lambda esperar: respostas.pop(0)
+esperas = []
+try:
+    for _ in range(5):
+        antes = time.time()
+        bot.conferir_carteira()
+        esperas.append(round(bot.proxima_carteira - antes))
+finally:
+    carteira.consultar = copia
+confere(esperas == [carteira.DE_NOVO, carteira.DE_NOVO, carteira.DESISTINDO, carteira.CADA,
+                    carteira.CADA] and bot.carteira_inicial == 2798178.2
+        and bot.carteira == 2834178.2 and bot.falhas_carteira == 0,
+        f"a carteira sem ler e depois lida: esperas {esperas}, começou com "
+        f"{bot.carteira_inicial}, agora {bot.carteira}")
+
+bot, feito = laco(False)
+confere(feito[:3] == ["carteira", "venda", "coleta"],
+        f"o primeiro comando é o /carteira, depois a venda e a coleta ({feito})")
+bot, feito = laco(True)
+confere(feito == ["carteira", "venda"] and bot.estado.startswith("só vendendo"),
+        f"só vender: confere a carteira e vende, sem coletar ({feito}; {bot.estado!r})")
 
 print()
 print("TUDO CERTO" if not falhas else f"{len(falhas)} FALHA(S)")

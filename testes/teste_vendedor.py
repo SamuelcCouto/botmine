@@ -247,4 +247,33 @@ for opcoes, escala, aviso in [({}, 4, None), ({"chatScale": "0.8186619718309859"
     resposta = vendedor.aviso_do_chat(escala)
     assert resposta is None if aviso is None else aviso in resposta, (opcoes, escala, resposta)
 print("ok 9: avisa ao ligar se o chat está escondido, transparente ou pequeno demais")
+
+# 10) a opção de vender também os 100%: shiny e o slot 1 continuam fora
+from regras import pode_vender  # noqa: E402
+assert not pode_vender(2, "Magikarp", 100, False)
+assert pode_vender(2, "Magikarp", 100, False, vender_100=True)
+assert pode_vender(2, "Magikarp", 99, False) and pode_vender(2, "Magikarp", 99, False, True)
+assert not pode_vender(2, "Magikarp", 100, True, vender_100=True)  # shiny
+assert not pode_vender(2, "Magikarp", 100, None, vender_100=True)  # shiny não lido
+assert not pode_vender(1, "Magikarp", 50, False, vender_100=True)  # o Litwick
+assert not pode_vender(2, "Magikarp", None, False, vender_100=True)
+assert not pode_vender(2, "Magikarp", 101, False, vender_100=True)
+assert not pode_vender(3, "Goldeen", 50, False, vender_100=True)
+print("ok 10: com a opção, vende também os 100%; shiny, o slot 1 e o não lido, nunca")
+
+# 11) o sessoes.csv: o de antes da v4 (sem as colunas da carteira) e o novo, no mesmo
+# arquivo; a carteira de cada vez ligada, se leu
+vendedor.ARQUIVO_SESSOES = temporaria / "sessoes_teste.csv"
+vendedor.ARQUIVO_SESSOES.write_text(
+    "inicio,fim,vendas,moedas,ovos\n2026-12-14 10:00:00,2026-12-14 11:00:00,20,180000,30\n",
+    encoding="utf-8")
+vendedor.registrar_sessao(tempo_real.time() - 600, tempo_real.time(), 4, 36000, 5,
+                          2798178.2, 2834178.2)
+vendedor.registrar_sessao(tempo_real.time() - 300, tempo_real.time(), 1, 9000, 0)
+lidas = vendedor.sessoes()
+assert [s["vendas"] for s in lidas] == [20, 4, 1], lidas
+assert lidas[0]["carteira_inicio"] is None and lidas[0]["carteira_fim"] is None
+assert lidas[1]["carteira_inicio"] == 2798178.2 and lidas[1]["carteira_fim"] == 2834178.2
+assert lidas[2]["carteira_inicio"] is None and lidas[2]["ovos"] == 0
+print("ok 11: o sessoes.csv antigo e o novo, com a carteira de cada vez ligada")
 print("TUDO CERTO")

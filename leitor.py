@@ -133,43 +133,46 @@ def _ler_apos(masc, prefixo, salto, alfabeto, escala, fonte):
             return lido
 
 
-def no_chat(imagem, textos, escala):
-    """True se o chat mostra todos os `textos` (só letras sem acento).
+class _Amostra:
+    """Uma máscara do chat lida pixel de fonte a pixel de fonte, no meio de cada um.
 
-    Cada texto precisa estar inteiro numa linha, mas não precisam estar na mesma: com
-    o chat estreito, uma mensagem comprida quebra em duas linhas.
-    `imagem` é o pedaço da tela com o chat; `escala`, os pixels da tela por pixel de
-    fonte no chat: a escala da interface vezes o tamanho do texto do chat (chatScale,
-    nas opções), que pode não ser inteira (4 x 0,8187 = 3,27 no jogo do dono). Então,
-    em vez de comparar a imagem com a fonte ampliada, lê cada linha pixel de fonte a
-    pixel de fonte, no meio de cada um, e compara com a fonte na escala 1. Sem saber
-    onde a grade dos pixels de fonte começa, tenta a cada 1/3 de pixel de fonte: um
-    desses pontos fica a 1/6 de pixel de fonte do certo, perto o bastante do meio.
+    O texto do chat tem `escala` pixels da tela por pixel de fonte, que pode não ser
+    inteira (veja no_chat). Sem saber onde a grade dos pixels de fonte começa, tenta a
+    cada 1/3 de pixel de fonte (as 3 fases): um desses pontos fica a 1/6 de pixel de
+    fonte do certo, perto o bastante do meio.
     """
-    masc = mascara(imagem, BRANCO)
-    faltam = list(textos)
-    passo = escala / 3
-    largura = imagem.size[0]
-    colunas = {}  # por fase horizontal: os x da tela no meio de cada pixel de fonte
-    for fase in range(3):
-        x0 = fase * passo
-        colunas[fase] = [int(x0 + (i + 0.5) * escala)
-                         for i in range(int((largura - x0) / escala))]
-    lidas = {}
 
-    def linha_de_fonte(y, fase):
+    def __init__(self, masc, largura, escala):
+        self.masc = masc
+        passo = escala / 3
+        self.colunas = {}  # por fase horizontal: os x da tela no meio de cada pixel de fonte
+        for fase in range(3):
+            x0 = fase * passo
+            self.colunas[fase] = [int(x0 + (i + 0.5) * escala)
+                                  for i in range(int((largura - x0) / escala))]
+        self.lidas = {}
+
+    def linha(self, y, fase):
         """A linha y da tela, um bit por pixel de fonte."""
         chave = (y, fase)
-        if chave not in lidas:
-            linha = masc[y] if 0 <= y < len(masc) else 0
+        if chave not in self.lidas:
+            linha = self.masc[y] if 0 <= y < len(self.masc) else 0
             bits = 0
             if linha:
-                for i, x in enumerate(colunas[fase]):
+                for i, x in enumerate(self.colunas[fase]):
                     if linha >> x & 1:
                         bits |= 1 << i
-            lidas[chave] = bits
-        return lidas[chave]
+            self.lidas[chave] = bits
+        return self.lidas[chave]
 
+    def linhas(self, linhas_y, fase):
+        return [self.linha(y, fase) for y in linhas_y]
+
+
+def _grades(masc, escala):
+    """As grades em que cada linha de texto da máscara pode estar desenhada, de cima
+    para baixo: (topo da faixa, os 8 y da tela no meio de cada linha de fonte, fase)."""
+    passo = escala / 3
     y = 0
     while y < len(masc):
         if not masc[y]:
@@ -190,12 +193,71 @@ def no_chat(imagem, textos, escala):
             k += 1
             linhas_y = [int(oy + (j + 0.5) * escala) for j in range(8)]
             for fase in range(3):
-                linhas = [linha_de_fonte(yy, fase) for yy in linhas_y]
-                faltam = [texto for texto in faltam
-                          if not any(_achar(linhas, texto, False, 1, fonte) for fonte in FONTES)]
-                if not faltam:
-                    return True
+                yield topo, linhas_y, fase
+
+
+def no_chat(imagem, textos, escala):
+    """True se o chat mostra todos os `textos` (só letras sem acento).
+
+    Cada texto precisa estar inteiro numa linha, mas não precisam estar na mesma: com
+    o chat estreito, uma mensagem comprida quebra em duas linhas.
+    `imagem` é o pedaço da tela com o chat; `escala`, os pixels da tela por pixel de
+    fonte no chat: a escala da interface vezes o tamanho do texto do chat (chatScale,
+    nas opções), que pode não ser inteira (4 x 0,8187 = 3,27 no jogo do dono). Então,
+    em vez de comparar a imagem com a fonte ampliada, lê cada linha pixel de fonte a
+    pixel de fonte (veja _Amostra) e compara com a fonte na escala 1.
+    """
+    masc = mascara(imagem, BRANCO)
+    amostra = _Amostra(masc, imagem.size[0], escala)
+    faltam = list(textos)
+    for _, linhas_y, fase in _grades(masc, escala):
+        linhas = amostra.linhas(linhas_y, fase)
+        faltam = [texto for texto in faltam
+                  if not any(_achar(linhas, texto, False, 1, fonte) for fonte in FONTES)]
+        if not faltam:
+            return True
     return False
+
+
+def _ler_linha(linhas, pena, alfabeto, fonte):
+    """Os caracteres do `alfabeto` a partir do pixel de fonte `pena` (escala 1)."""
+    lido = ""
+    while True:
+        for letra in alfabeto:
+            largura, modelo = _desenhar(letra, 1, fonte)
+            # a última coluna de cada célula é o espaço entre letras
+            cheio = (1 << largura) - 1
+            if all((linhas[r] >> pena) & cheio == modelo[r] for r in range(8)):
+                lido += letra
+                pena += largura
+                break
+        else:
+            return lido
+
+
+def ler_no_chat(imagem, rotulo, cor_rotulo, cor_valor, alfabeto, escala):
+    """O valor depois de um rótulo no chat, como "Moedas: 2.798.178,2": o texto (só os
+    caracteres do `alfabeto`, na `cor_valor`) que vem depois do `rotulo` (na
+    `cor_rotulo`) e de um espaço. Com o rótulo em mais de uma linha, vale a mais de
+    baixo (a mensagem mais nova). None se não achar. `escala` como em no_chat."""
+    largura = imagem.size[0]
+    m_rotulo, m_valor = mascara(imagem, cor_rotulo), mascara(imagem, cor_valor)
+    a_rotulo, a_valor = _Amostra(m_rotulo, largura, escala), _Amostra(m_valor, largura, escala)
+    achado = None  # (topo da faixa, valor)
+    for topo, linhas_y, fase in _grades(m_rotulo, escala):
+        if achado and achado[0] == topo:
+            continue  # esta linha já foi lida
+        linhas = a_rotulo.linhas(linhas_y, fase)
+        for fonte in FONTES:
+            posicao = _achar(linhas, rotulo, False, 1, fonte)
+            if posicao is None:
+                continue
+            pena = posicao[0] + _desenhar(rotulo + " ", 1, fonte)[0]
+            lido = _ler_linha(a_valor.linhas(linhas_y, fase), pena, alfabeto, fonte)
+            if lido:
+                achado = (topo, lido)
+                break
+    return achado[1] if achado else None
 
 
 def ler_dica(imagem, escala=ESCALA):

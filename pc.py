@@ -15,7 +15,8 @@ com o botão direito, que abre a mesma tela.
 
 Shift + clique esquerdo num Pokémon da caixa manda ele para um slot vazio do
 time. Shiny fica na caixa (o ícone dele é dourado). O PC não mostra os IVs: um
-Magikarp 100% que vier para o time fica nele, porque o /sts nunca o vende.
+Magikarp 100% que vier para o time fica nele, porque o /sts não o vende (a não ser com
+a opção do painel de vender também os 100%).
 
 As posições foram medidas na tela de referência (área do jogo 1920x1009,
 interface 4) e tela.py as converte para a tela atual.

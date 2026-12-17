@@ -372,6 +372,15 @@ confere(imagem is None and caminho.passos == [] and bot.falhas_do_comando == 0,
         "longe das pastures (insistindo no /home breed): não anda atrás do PC, e o /pc que "
         "não abre não conta para desistir dele (o servidor pode estar reiniciando)")
 
+caminho = Caminho(False, ["da direita"])
+bot = bot_com(caminho)
+bot.so_vender = True
+com_caminho(caminho, bot.abrir_pc)
+imagem = com_caminho(caminho, bot.abrir_pc)
+confere(imagem is None and caminho.passos == [] and caminho.comandos == 2
+        and bot.comando_pc is None,
+        "só vender: o PC só pelo /pc, sem andar; o /pc que não abre não faz desistir dele")
+
 caminho = Caminho(False, ["da direita"], ve_4_ninhos=False)
 bot = bot_com(caminho)
 com_caminho(caminho, bot.abrir_pc)

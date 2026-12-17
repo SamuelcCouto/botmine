@@ -5,6 +5,10 @@ Fechar a janela também desliga o bot. Tudo o que o bot escreve fica também em
 registro.txt, nesta pasta, e a caixa-preta (gravador.py) grava tudo na pasta
 "gravacao". "Salvar gravação" guarda o que houve nos últimos minutos.
 
+Três abas: Rendimento (quanto o bot rende, pela carteira que ele lê com o /carteira),
+Registro (o que o bot escreve) e Configurações (o que o bot faz; as escolhas valem na
+hora e ficam em preferencias.json). O botão do tema troca entre o claro e o escuro.
+
 Pelo terminal, "--ligar" já liga o bot e "--so-vendendo" marca a caixa de seguir
 só vendendo. "--minimizado" abre o painel minimizado e, se ele tomar o foco ao
 aparecer, devolve o foco a quem o tinha: para religar sem atrapalhar quem usa o PC.
@@ -21,8 +25,9 @@ import tkinter as tk
 import traceback
 from ctypes import wintypes
 from pathlib import Path
-from tkinter import scrolledtext
+from tkinter import ttk
 
+import carteira
 import coletor
 import fundo
 import gravador
@@ -31,14 +36,31 @@ import vendedor
 
 ICONE = lugares.RECURSOS / "bot.ico"
 REGISTRO = lugares.DADOS / "registro.txt"
-# o que você escolhe no painel e fica para a próxima vez (o tempo para voltar a agir)
+# o que você escolhe no painel e fica para a próxima vez (as configurações e o tema)
 PREFERENCIAS = lugares.DADOS / "preferencias.json"
 LIMITE_REGISTRO = 1_000_000  # bytes; acima disso, o registro vira registro_antigo.txt
 MAX_LINHAS = 1000            # linhas que a janela guarda
 TITULO = "carsex"
 TITULO_ANTIGO = "Bot das pastures"  # o nome do bot até 14/12/2026
-VERDE, AMARELO, VERMELHO, CINZA = "#2e7d32", "#e0a800", "#c62828", "#9e9e9e"
-FUNDO_CARTAO, TEXTO_FRACO = "#eef3ee", "#5f6368"
+# as cores dos dois temas
+TEMAS = {
+    "claro": {
+        "fundo": "#f4f5f7", "superficie": "#ffffff", "aba": "#e7e9ed",
+        "texto": "#1d2025", "fraco": "#5f6670", "borda": "#d8dce2", "caixa": "#8d949e",
+        "botao": "#ffffff", "botao_ativo": "#eceef1", "desligado": "#a3a8b0",
+        "escolhido": "#dcefe0", "registro": "#ffffff",
+        "verde": "#2e7d32", "verde_ativo": "#276b2b", "sobre_verde": "#ffffff",
+        "amarelo": "#d39e00", "vermelho": "#c62828", "cinza": "#9aa0a6",
+    },
+    "escuro": {
+        "fundo": "#16181d", "superficie": "#1f2228", "aba": "#1b1d22",
+        "texto": "#e6e8eb", "fraco": "#9aa0a8", "borda": "#30343c", "caixa": "#6a707b",
+        "botao": "#262a31", "botao_ativo": "#30353e", "desligado": "#5d626b",
+        "escolhido": "#24432b", "registro": "#1b1e23",
+        "verde": "#5cbf68", "verde_ativo": "#6ccc78", "sobre_verde": "#0e1a10",
+        "amarelo": "#e6b422", "vermelho": "#ef5350", "cinza": "#6b7078",
+    },
+}
 MEDIA_DEPOIS = 5 * 60  # a média por hora só aparece depois disso: antes ela oscila demais
 
 _trava_unica = None  # mantém o "já estou aberto" enquanto o painel existir
@@ -113,6 +135,19 @@ def _abrir_minimizado(raiz, anterior):
             raiz.after(30, conferir)
 
     raiz.after(0, conferir)
+
+
+def _barra_de_titulo(raiz, escura):
+    """A barra de título da janela escura ou clara, como o tema (Windows 10 e 11)."""
+    try:
+        raiz.update_idletasks()
+        janela = int(raiz.wm_frame(), 16)
+        valor = ctypes.c_int(1 if escura else 0)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(janela, 20, ctypes.byref(valor), 4)
+        # redesenha a barra agora: SWP_FRAMECHANGED, sem mover nem mudar o tamanho
+        ctypes.windll.user32.SetWindowPos(janela, None, 0, 0, 0, 0, 0x0027)
+    except (AttributeError, OSError, ValueError, tk.TclError):
+        pass
 
 
 def _preferencias():
@@ -219,7 +254,13 @@ class Painel:
         self.contas_lidas_em = 0.0
         self.sessoes = []                # as vezes que o bot ficou ligado (sessoes.csv)
         self.sessoes_lidas_em = 0.0
+        self.rotulos_quebrados = []      # (aba, rótulo, quanto descontar da largura dela)
         sys.stdout = sys.stderr = Saida(self.fila)
+
+        preferencias = _preferencias()
+        self.tema = preferencias.get("tema") if preferencias.get("tema") in TEMAS else "claro"
+        self.estilo = ttk.Style(raiz)
+        self.estilo.theme_use("clam")  # o tema do Tk que aceita todas as cores
 
         raiz.title(TITULO)
         if ICONE.exists():
@@ -231,123 +272,264 @@ class Painel:
         def medida(largura, altura):
             return (min(round(largura * escala), raiz.winfo_screenwidth() - 40),
                     min(round(altura * escala), raiz.winfo_screenheight() - 80))
-        raiz.geometry("%dx%d" % medida(720, 690))
-        raiz.minsize(*medida(600, 590))
+        raiz.geometry("%dx%d" % medida(720, 620))
+        raiz.minsize(*medida(600, 610))
         raiz.protocol("WM_DELETE_WINDOW", self.fechar)
 
-        topo = tk.Frame(raiz, padx=16, pady=14)
+        # ----- em cima, sempre à vista: a situação e os botões -----
+        topo = ttk.Frame(raiz, padding=(16, 14, 16, 10))
         topo.pack(fill="x")
         self.bolinha = tk.Canvas(topo, width=16, height=16, highlightthickness=0)
         self.bolinha.pack(side="left")
-        self.ponto = self.bolinha.create_oval(2, 2, 14, 14, fill=CINZA, outline="")
-        self.botao_desligar = tk.Button(topo, text="Desligar", width=11, takefocus=0,
-                                        font=("Segoe UI", 10), command=self.desligar)
-        self.botao_desligar.pack(side="right")
-        self.botao_gravar = tk.Button(topo, text="Salvar gravação", takefocus=0,
-                                      font=("Segoe UI", 9), command=self.salvar_gravacao)
-        self.botao_gravar.pack(side="right", padx=(0, 8))
-        self.botao_ligar = tk.Button(topo, text="Ligar", width=11, takefocus=0,
-                                     font=("Segoe UI", 10, "bold"), command=self.ligar)
+        self.ponto = self.bolinha.create_oval(2, 2, 14, 14, outline="")
+        self.botao_tema = ttk.Button(topo, takefocus=0, style="Discreto.TButton",
+                                     command=self._trocar_tema)
+        self.botao_tema.pack(side="right")
+        self.botao_desligar = ttk.Button(topo, text="Desligar", width=10, takefocus=0,
+                                         command=self.desligar)
+        self.botao_desligar.pack(side="right", padx=(0, 10))
+        self.botao_ligar = ttk.Button(topo, text="Ligar", width=10, takefocus=0,
+                                      style="Ligar.TButton", command=self.ligar)
         self.botao_ligar.pack(side="right", padx=(0, 8))
-        self.situacao = tk.Label(topo, text="Desligado", anchor="w", justify="left",
-                                 font=("Segoe UI", 12, "bold"), wraplength=300)
+        self.situacao = ttk.Label(topo, text="Desligado", style="Situacao.TLabel",
+                                  justify="left", wraplength=300)
         self.situacao.pack(side="left", padx=(8, 12), fill="x", expand=True)
         # um motivo de parada longo quebra em linhas, sem passar por baixo dos botões
         self.situacao.bind("<Configure>", lambda e: self._quebrar(self.situacao, e.width))
 
-        # ----- quanto o bot rende -----
-        rendimento = tk.Frame(raiz, padx=16)
-        rendimento.pack(fill="x")
-        linha = tk.Frame(rendimento)
+        abas = ttk.Notebook(raiz, takefocus=0)
+        abas.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        self.abas = abas
+        rendimento = ttk.Frame(abas, padding=(16, 14))
+        registro = ttk.Frame(abas, padding=(10, 10))
+        configuracoes = ttk.Frame(abas, padding=(16, 12))
+        abas.add(rendimento, text="Rendimento")
+        abas.add(registro, text="Registro")
+        abas.add(configuracoes, text="Configurações")
+
+        # ----- aba Rendimento: quanto o bot rende -----
+        linha = ttk.Frame(rendimento)
         linha.pack(fill="x")
-        self.ganho = tk.Label(linha, text="—", font=("Segoe UI", 24, "bold"), fg=VERDE)
+        self.ganho = ttk.Label(linha, text="—", style="Ganho.TLabel")
         self.ganho.pack(side="left")
-        self.ganho_de = tk.Label(linha, font=("Segoe UI", 11), fg=TEXTO_FRACO)
-        self.ganho_de.pack(side="left", padx=(10, 0), pady=(12, 0))
-        self.media = tk.Label(rendimento, anchor="w", justify="left", font=("Segoe UI", 10))
-        self.media.pack(fill="x")
-        cartoes = tk.Frame(rendimento)
-        cartoes.pack(fill="x", pady=(10, 0))
+        self.ganho_de = ttk.Label(linha, style="Fraco.TLabel")
+        self.ganho_de.pack(side="left", padx=(10, 0), pady=(14, 0))
+        self.na_carteira = ttk.Label(rendimento, justify="left")
+        self.na_carteira.pack(fill="x", pady=(2, 0))
+        self.media = ttk.Label(rendimento, justify="left", style="Fraco.TLabel")
+        self.media.pack(fill="x", pady=(2, 0))
+        ttk.Label(rendimento, text="PELAS VENDAS NO /STS", style="Secao.TLabel").pack(
+            fill="x", pady=(16, 4))
+        cartoes = ttk.Frame(rendimento)
+        cartoes.pack(fill="x")
         self.cartoes = {}
         for coluna, (chave, titulo) in enumerate((
                 ("hora", "Última hora"), ("hoje", "Hoje"),
                 ("anterior", "Vez anterior ligado"), ("sempre", "Desde sempre"))):
-            cartao = tk.Frame(cartoes, bg=FUNDO_CARTAO, padx=10, pady=7)
+            cartao = ttk.Frame(cartoes, style="Cartao.TFrame", padding=(10, 8))
             cartao.grid(row=0, column=coluna, sticky="nsew", padx=(0 if coluna == 0 else 8, 0))
             cartoes.columnconfigure(coluna, weight=1, uniform="cartoes")
-            tk.Label(cartao, text=titulo, bg=FUNDO_CARTAO, fg=TEXTO_FRACO, anchor="w",
-                     font=("Segoe UI", 9)).pack(fill="x")
-            valor = tk.Label(cartao, text="—", bg=FUNDO_CARTAO, anchor="w",
-                             font=("Segoe UI", 13, "bold"))
+            ttk.Label(cartao, text=titulo, style="CartaoFraco.TLabel").pack(fill="x")
+            valor = ttk.Label(cartao, text="—", style="CartaoValor.TLabel")
             valor.pack(fill="x")
-            detalhe = tk.Label(cartao, bg=FUNDO_CARTAO, fg=TEXTO_FRACO, anchor="w",
-                               justify="left", font=("Segoe UI", 9), wraplength=120)
+            detalhe = ttk.Label(cartao, style="CartaoFraco.TLabel", justify="left",
+                                wraplength=120)
             detalhe.pack(fill="x")
             cartao.bind("<Configure>",
                         lambda e, d=detalhe: self._quebrar(d, e.width - 2 * 10))
             self.cartoes[chave] = (valor, detalhe)
-        self.ritmo = tk.Label(rendimento, anchor="w", justify="left", font=("Segoe UI", 10))
-        self.ritmo.pack(fill="x", pady=(8, 0))
-        self.proxima = tk.Label(rendimento, anchor="w", justify="left",
-                                font=("Segoe UI", 10, "bold"))
-        self.proxima.pack(fill="x")
+        self.ritmo = ttk.Label(rendimento, justify="left")
+        self.ritmo.pack(fill="x", pady=(14, 0))
+        self.proxima = ttk.Label(rendimento, justify="left", style="Forte.TLabel")
+        self.proxima.pack(fill="x", pady=(8, 0))
+        for rotulo in (self.na_carteira, self.media, self.ritmo, self.proxima):
+            self.rotulos_quebrados.append((rendimento, rotulo, 2 * 16))
+        rendimento.bind("<Configure>", lambda e: self._quebrar_linhas(rendimento, e.width))
 
-        meio = tk.Frame(raiz, padx=16)
-        meio.pack(fill="x")
-        self.lembrete = tk.Label(
-            meio, anchor="w", justify="left", fg="#666666", font=("Segoe UI", 9),
-            text="Antes de ligar: Minecraft aberto e sem minimizar (maximizado é o melhor), "
-                 "a pausa ao perder o foco desligada (F3+P; o chat mostra "
-                 "\"Pause on lost focus: disabled\"), o personagem de frente para as 4 "
-                 "pastures e, no PC, as caixas \"Box 1\", \"Box 2\" e \"Box 3\" com esses "
-                 "nomes. Enquanto você estiver no Minecraft, o bot espera.")
-        self.lembrete.pack(fill="x", pady=(8, 0))
-        # vale também com o bot ligado
-        self.sem_pastures = tk.BooleanVar(value=False)
-        tk.Checkbutton(
-            meio, variable=self.sem_pastures, anchor="w", takefocus=0,
-            font=("Segoe UI", 9), command=self._mudou_sem_pastures,
-            text=f"Se em 1 hora o {coletor.VOLTAR} não trouxer as pastures de volta, "
-                 f"seguir só vendendo em vez de parar").pack(fill="x", pady=(6, 0))
-        # quanto tempo você fica fora do Minecraft até o bot voltar a mexer nele (e depois
-        # de Ligar): vale também com o bot ligado, e fica guardado para a próxima vez
-        escolhido = _preferencias().get("retomar")
-        self.retomar = tk.IntVar(
-            value=escolhido if escolhido in coletor.RETOMAR else coletor.RESPIRO)
-        tempos = tk.Frame(meio)
-        tempos.pack(fill="x", pady=(6, 0))
-        tk.Label(tempos, text="Voltar a agir depois que você sai do Minecraft:",
-                 font=("Segoe UI", 9)).pack(side="left")
-        self.botoes_retomar = []
-        for segundos in coletor.RETOMAR:
-            botao = tk.Radiobutton(
-                tempos, variable=self.retomar, value=segundos, indicatoron=False,
-                takefocus=0, font=("Segoe UI", 9), padx=7, selectcolor="#cfe8d3",
-                command=self._mudou_retomar,
-                text="Instantâneo" if segundos == 0 else coletor.tempo_de_retomar(segundos))
-            botao.pack(side="left", padx=(8 if not self.botoes_retomar else 3, 0))
-            self.botoes_retomar.append(botao)
-        rendimento.bind("<Configure>", lambda e: self._quebrar_linhas(e.width))
-
-        self.registro = scrolledtext.ScrolledText(
-            raiz, height=16, wrap="word", font=("Consolas", 9), relief="flat",
-            background="#f4f4f4", padx=8, pady=6)
-        self.registro.pack(fill="both", expand=True, padx=16, pady=(10, 16))
+        # ----- aba Registro: só o que o bot escreve -----
+        self.registro = tk.Text(registro, wrap="word", font=("Consolas", 9), relief="flat",
+                                borderwidth=0, highlightthickness=0, padx=10, pady=8)
+        rolagem = ttk.Scrollbar(registro, orient="vertical", command=self.registro.yview)
+        self.registro.configure(yscrollcommand=rolagem.set)
+        rolagem.pack(side="right", fill="y")
+        self.registro.pack(side="left", fill="both", expand=True)
         self.registro.insert("end", f"carsex {lugares.VERSAO}. Clique em Ligar para começar.\n")
         self.registro.configure(state="disabled")
 
+        # ----- aba Configurações: valem na hora, com o bot ligado, e ficam guardadas
+        # para a próxima vez (preferencias.json) -----
+        def secao(texto, primeira=False):
+            ttk.Label(configuracoes, text=texto, style="Secao.TLabel").pack(
+                fill="x", pady=(0 if primeira else 16, 4))
+
+        def explicar(texto, recuo=24, dentro=None):
+            rotulo = ttk.Label(dentro or configuracoes, text=texto, style="Fraco.TLabel",
+                               justify="left")
+            rotulo.pack(fill="x", padx=(recuo, 0))
+            self.rotulos_quebrados.append((configuracoes, rotulo, 2 * 16 + recuo))
+            return rotulo
+
+        def opcao(variavel, texto, comando):
+            ttk.Checkbutton(configuracoes, variable=variavel, text=texto, takefocus=0,
+                            command=comando).pack(fill="x", pady=(4, 0))
+
+        secao("VOLTAR A AGIR DEPOIS QUE VOCÊ SAI DO MINECRAFT", primeira=True)
+        escolhido = preferencias.get("retomar")
+        self.retomar = tk.IntVar(
+            value=escolhido if escolhido in coletor.RETOMAR else coletor.RESPIRO)
+        tempos = ttk.Frame(configuracoes)
+        tempos.pack(fill="x")
+        self.botoes_retomar = []
+        for segundos in coletor.RETOMAR:
+            botao = ttk.Radiobutton(
+                tempos, variable=self.retomar, value=segundos, takefocus=0,
+                style="Opcao.Toolbutton", command=self._mudou_retomar,
+                text="Instantâneo" if segundos == 0 else coletor.tempo_de_retomar(segundos))
+            botao.pack(side="left", padx=(0, 6))
+            self.botoes_retomar.append(botao)
+        explicar("O tempo sem você no jogo (e depois de Ligar) até o bot mexer nele.",
+                 recuo=0).pack_configure(pady=(6, 0))
+
+        secao("O QUE O BOT FAZ")
+        self.so_vender = tk.BooleanVar(value=preferencias.get("so_vender") is True)
+        opcao(self.so_vender, "Só vender, sem coletar os ovos nas pastures",
+              self._mudou_so_vender)
+        explicar(f"Vende no /sts e traz Magikarps das Box 1 a 3 pelo /pc, onde o personagem "
+                 f"estiver: sem andar e sem o {coletor.VOLTAR}.")
+        self.sem_pastures = tk.BooleanVar(value=preferencias.get("sem_pastures") is True)
+        opcao(self.sem_pastures, "Seguir só vendendo se as pastures não voltarem",
+              self._mudou_sem_pastures)
+        explicar(f"Se em 1 hora o {coletor.VOLTAR} não trouxer as pastures de volta, o "
+                 f"bot segue vendendo das Box 1 a 3 em vez de parar.")
+        self.vender_100 = tk.BooleanVar(value=preferencias.get("vender_100") is True)
+        opcao(self.vender_100, "Vender também os Magikarps 100%", self._mudou_vender_100)
+        explicar("Shiny nunca é vendido, nem o Pokémon do slot 1.")
+
+        secao("PROBLEMAS")
+        problemas = ttk.Frame(configuracoes)
+        problemas.pack(fill="x")
+        self.botao_gravar = ttk.Button(problemas, text="Salvar gravação", takefocus=0,
+                                       command=self.salvar_gravacao)
+        self.botao_gravar.pack(side="left")
+        rotulo = ttk.Label(problemas, style="Fraco.TLabel", justify="left",
+                           text="Guarda o que houve nos últimos minutos, para descobrir "
+                                "por que o bot parou.")
+        rotulo.pack(side="left", padx=(10, 0), fill="x", expand=True)
+        self.rotulos_quebrados.append((configuracoes, rotulo, 2 * 16 + 150))
+
+        secao("ANTES DE LIGAR")
+        self.lembrete = explicar(
+            "Minecraft aberto e sem minimizar (maximizado é o melhor), a pausa ao perder o "
+            "foco desligada (F3+P; o chat mostra \"Pause on lost focus: disabled\"), o "
+            "personagem de frente para as 4 pastures (menos para só vender) e, no PC, as "
+            "caixas \"Box 1\", \"Box 2\" e \"Box 3\" com esses nomes. Enquanto você estiver "
+            "no Minecraft, o bot espera.", recuo=0)
+        configuracoes.bind("<Configure>",
+                           lambda e: self._quebrar_linhas(configuracoes, e.width))
+
+        self._aplicar_tema()
         self.atualizar()
 
-    def _quebrar_linhas(self, largura):
-        # a largura do quadro inclui as margens de 16 px dos dois lados
-        for rotulo in (self.media, self.ritmo, self.proxima, self.lembrete):
-            self._quebrar(rotulo, largura - 2 * 16 - 2)
+    # ----- aparência -----
+
+    def cor(self, nome):
+        return TEMAS[self.tema][nome]
+
+    def _aplicar_tema(self):
+        c = TEMAS[self.tema]
+        s = self.estilo
+        fonte = ("Segoe UI", 10)
+        s.configure(".", background=c["fundo"], foreground=c["texto"], font=fonte,
+                    bordercolor=c["borda"], lightcolor=c["fundo"], darkcolor=c["fundo"],
+                    troughcolor=c["fundo"], focuscolor=c["fundo"], arrowcolor=c["fraco"],
+                    selectbackground=c["escolhido"], selectforeground=c["texto"])
+        s.configure("TFrame", background=c["fundo"])
+        s.configure("TLabel", background=c["fundo"], foreground=c["texto"])
+        s.configure("Fraco.TLabel", foreground=c["fraco"], font=("Segoe UI", 9))
+        s.configure("Forte.TLabel", font=("Segoe UI", 10, "bold"))
+        s.configure("Secao.TLabel", foreground=c["fraco"], font=("Segoe UI", 8, "bold"))
+        s.configure("Situacao.TLabel", font=("Segoe UI", 12, "bold"))
+        s.configure("Ganho.TLabel", font=("Segoe UI", 26, "bold"), foreground=c["verde"])
+        s.configure("Cartao.TFrame", background=c["superficie"], bordercolor=c["borda"],
+                    relief="solid", borderwidth=1)
+        s.configure("CartaoFraco.TLabel", background=c["superficie"],
+                    foreground=c["fraco"], font=("Segoe UI", 9))
+        s.configure("CartaoValor.TLabel", background=c["superficie"],
+                    font=("Segoe UI", 13, "bold"))
+        s.configure("TNotebook", background=c["fundo"], bordercolor=c["borda"],
+                    lightcolor=c["fundo"], darkcolor=c["fundo"], borderwidth=1,
+                    tabmargins=(4, 0, 4, 0))
+        s.configure("TNotebook.Tab", background=c["aba"], foreground=c["fraco"],
+                    bordercolor=c["borda"], lightcolor=c["aba"], darkcolor=c["aba"],
+                    padding=(16, 6), font=fonte)
+        s.map("TNotebook.Tab",
+              background=[("selected", c["fundo"]), ("active", c["botao_ativo"])],
+              foreground=[("selected", c["texto"])],
+              lightcolor=[("selected", c["fundo"])], darkcolor=[("selected", c["fundo"])],
+              padding=[("selected", (16, 6))], expand=[("selected", (0, 0, 0, 0))])
+        s.configure("TButton", background=c["botao"], foreground=c["texto"],
+                    bordercolor=c["borda"], lightcolor=c["botao"], darkcolor=c["botao"],
+                    padding=(12, 5), font=fonte)
+        s.map("TButton",
+              background=[("disabled", c["fundo"]), ("pressed", c["botao_ativo"]),
+                          ("active", c["botao_ativo"])],
+              lightcolor=[("disabled", c["fundo"]), ("active", c["botao_ativo"])],
+              darkcolor=[("disabled", c["fundo"]), ("active", c["botao_ativo"])],
+              foreground=[("disabled", c["desligado"])])
+        s.configure("Ligar.TButton", background=c["verde"], foreground=c["sobre_verde"],
+                    lightcolor=c["verde"], darkcolor=c["verde"], bordercolor=c["verde"],
+                    font=("Segoe UI", 10, "bold"))
+        s.map("Ligar.TButton",
+              background=[("disabled", c["fundo"]), ("active", c["verde_ativo"])],
+              lightcolor=[("disabled", c["fundo"]), ("active", c["verde_ativo"])],
+              darkcolor=[("disabled", c["fundo"]), ("active", c["verde_ativo"])],
+              bordercolor=[("disabled", c["borda"])],
+              foreground=[("disabled", c["desligado"])])
+        s.configure("Discreto.TButton", padding=(8, 5), font=("Segoe UI", 9))
+        s.configure("Opcao.Toolbutton", background=c["botao"], foreground=c["texto"],
+                    bordercolor=c["borda"], lightcolor=c["botao"], darkcolor=c["botao"],
+                    padding=(12, 5), font=("Segoe UI", 9), relief="solid", borderwidth=1)
+        s.map("Opcao.Toolbutton",
+              background=[("selected", c["escolhido"]), ("active", c["botao_ativo"])],
+              lightcolor=[("selected", c["escolhido"]), ("active", c["botao_ativo"])],
+              darkcolor=[("selected", c["escolhido"]), ("active", c["botao_ativo"])],
+              bordercolor=[("selected", c["verde"])],
+              foreground=[("selected", c["texto"])])
+        s.configure("TCheckbutton", background=c["fundo"], foreground=c["texto"],
+                    indicatorbackground=c["superficie"], indicatorforeground=c["verde"],
+                    upperbordercolor=c["caixa"], lowerbordercolor=c["caixa"],
+                    indicatorsize=15, indicatormargin=(0, 0, 8, 0), font=fonte)
+        s.map("TCheckbutton", background=[("active", c["fundo"])],
+              indicatorbackground=[("pressed", c["botao_ativo"]),
+                                   ("active", c["superficie"])])
+        s.configure("Vertical.TScrollbar", background=c["botao"], troughcolor=c["registro"],
+                    bordercolor=c["registro"], lightcolor=c["botao"], darkcolor=c["botao"],
+                    arrowcolor=c["fraco"])
+        s.map("Vertical.TScrollbar", background=[("active", c["botao_ativo"])])
+        self.raiz.configure(background=c["fundo"])
+        self.bolinha.configure(background=c["fundo"])
+        self.registro.configure(background=c["registro"], foreground=c["texto"],
+                                insertbackground=c["texto"],
+                                selectbackground=c["escolhido"], selectforeground=c["texto"])
+        self.botao_tema.configure(text="Tema escuro" if self.tema == "claro" else "Tema claro")
+        _barra_de_titulo(self.raiz, escura=self.tema == "escuro")
+
+    def _trocar_tema(self):
+        self.tema = "escuro" if self.tema == "claro" else "claro"
+        _guardar_preferencia("tema", self.tema)
+        self._aplicar_tema()
+        self.atualizar(de_novo=False)
+
+    def _quebrar_linhas(self, aba, largura):
+        for dela, rotulo, desconto in self.rotulos_quebrados:
+            if dela is aba:
+                self._quebrar(rotulo, largura - desconto)
 
     @staticmethod
     def _quebrar(rotulo, largura):
         """O texto do rótulo quebra em linhas nessa largura (só muda se precisar)."""
         largura = max(60, largura - 4)
-        if int(rotulo.cget("wraplength")) != largura:
+        if str(rotulo.cget("wraplength")) != str(largura):
             rotulo.configure(wraplength=largura)
 
     # ----- botões -----
@@ -361,14 +543,45 @@ class Painel:
         self.parar = threading.Event()
         self.bot = coletor.Bot(vender_de_verdade=True, parar=self.parar,
                                vender_sem_pastures=self.sem_pastures.get(),
-                               respiro=self.retomar.get())
+                               respiro=self.retomar.get(),
+                               vender_100=self.vender_100.get(),
+                               so_vender=self.so_vender.get())
         print(f"\n===== {time.strftime('%d/%m/%Y')} (carsex {lugares.VERSAO}) =====")
+        escolhas = []
+        if self.so_vender.get():
+            escolhas.append("só vender, sem coletar")
+        if self.vender_100.get():
+            escolhas.append("vender também os 100%")
+        if self.sem_pastures.get():
+            escolhas.append("seguir só vendendo se as pastures não voltarem")
+        if escolhas:
+            print("escolhido no painel: " + "; ".join(escolhas))
         self.linha = threading.Thread(target=self._rodar, name="bot", daemon=True)
         self.linha.start()
 
     def _mudou_sem_pastures(self):
+        marcado = self.sem_pastures.get()
         if self.bot:
-            self.bot.vender_sem_pastures = self.sem_pastures.get()
+            self.bot.vender_sem_pastures = marcado
+        _guardar_preferencia("sem_pastures", marcado)
+
+    def _mudou_so_vender(self):
+        marcado = self.so_vender.get()
+        if self.bot:
+            self.bot.so_vender = marcado
+        _guardar_preferencia("so_vender", marcado)
+        print(f"{coletor.hora()} escolhido no painel: "
+              + ("só vender, sem coletar os ovos nas pastures" if marcado
+                 else "coletar os ovos nas pastures e vender"))
+
+    def _mudou_vender_100(self):
+        marcado = self.vender_100.get()
+        if self.bot:
+            self.bot.vendedor.vender_100 = marcado
+        _guardar_preferencia("vender_100", marcado)
+        print(f"{coletor.hora()} escolhido no painel: "
+              + ("vender também os Magikarps 100% (shiny nunca)" if marcado
+                 else "não vender os Magikarps 100%"))
 
     def _mudou_retomar(self):
         segundos = self.retomar.get()
@@ -422,27 +635,30 @@ class Painel:
 
     # ----- tela -----
 
-    def atualizar(self):
+    def atualizar(self, de_novo=True):
         self._mostrar_registro()
         rodando = self.rodando()
         if rodando and self.parar.is_set():
-            cor, texto = AMARELO, "Desligando: termina o passo atual..."
+            cor, texto = "amarelo", "Desligando: termina o passo atual..."
         elif rodando:
             estado = self.bot.estado
             if estado.startswith("esperando"):
-                cor, texto = AMARELO, estado[0].upper() + estado[1:]
+                cor, texto = "amarelo", estado[0].upper() + estado[1:]
             else:
-                cor, texto = VERDE, f"Ligado: {estado}"
+                cor, texto = "verde", f"Ligado: {estado}"
         elif self.bot and self.bot.motivo_parada:
-            cor, texto = VERMELHO, f"Parou: {self.bot.motivo_parada}"
+            cor, texto = "vermelho", f"Parou: {self.bot.motivo_parada}"
         else:
-            cor, texto = CINZA, "Desligado"
-        self.bolinha.itemconfigure(self.ponto, fill=cor)
-        self.situacao.configure(text=texto, fg=VERMELHO if cor == VERMELHO else "black")
+            cor, texto = "cinza", "Desligado"
+        self.bolinha.itemconfigure(self.ponto, fill=self.cor(cor))
+        self.situacao.configure(
+            text=texto, foreground=self.cor("vermelho" if cor == "vermelho" else "texto"))
         self.botao_ligar.configure(state="disabled" if rodando else "normal")
         self.botao_desligar.configure(
             state="normal" if rodando and not self.parar.is_set() else "disabled")
         self._mostrar_ganhos(rodando)
+        if not de_novo:
+            return
 
         if self.fechando and (not rodando or time.time() - self.pediu_em > 60):
             fundo.soltar_tudo()
@@ -451,7 +667,8 @@ class Painel:
         self.raiz.after(250, self.atualizar)
 
     def _mostrar_ganhos(self, rodando):
-        """Quanto o bot rende: a vez ligada em destaque, os cartões e o ritmo."""
+        """Quanto o bot rende: a vez ligada em destaque (pela carteira, se leu), os
+        cartões (pelas vendas) e o ritmo."""
         agora = time.time()
         if agora - self.contas_lidas_em > 2:
             try:
@@ -469,29 +686,61 @@ class Painel:
         # em destaque: a vez ligada agora, a última deste painel ou a última anotada
         vez = None
         if self.bot:
-            v = self.bot.vendedor
-            vez = {"inicio": self.bot.ligou_em,
-                   "fim": agora if rodando else (self.bot.desligou_em or agora),
-                   "vendas": v.quantidade, "moedas": v.total, "ovos": self.bot.ovos}
+            v, b = self.bot.vendedor, self.bot
+            vez = {"inicio": b.ligou_em,
+                   "fim": agora if rodando else (b.desligou_em or agora),
+                   "vendas": v.quantidade, "moedas": v.total, "ovos": b.ovos,
+                   "carteira_inicio": b.carteira_inicial,
+                   "carteira_inicio_em": b.carteira_inicial_em,
+                   "carteira_fim": b.carteira, "carteira_fim_em": b.carteira_em}
             antes = [s for s in self.sessoes if s["fim"] <= vez["inicio"] + 1]
-            de = "moedas desde que ligou" if rodando else "moedas da última vez ligado"
+            quando = "desde que ligou" if rodando else "da última vez ligado"
         elif self.sessoes:
-            vez, antes = self.sessoes[-1], self.sessoes[:-1]
-            de = ("moedas da última vez ligado ("
-                  + time.strftime("%d/%m às %H:%M", time.localtime(vez["inicio"])) + ")")
+            vez, antes = dict(self.sessoes[-1]), self.sessoes[:-1]
+            vez["carteira_inicio_em"], vez["carteira_fim_em"] = vez["inicio"], vez["fim"]
+            quando = ("da última vez ligado ("
+                      + time.strftime("%d/%m às %H:%M", time.localtime(vez["inicio"])) + ")")
+        por_hora = None
         if vez is None:
-            self.ganho.configure(text="—")
+            self.ganho.configure(text="—", foreground=self.cor("verde"))
             self.ganho_de.configure(text="o bot ainda não ficou ligado vendendo")
+            self.na_carteira.configure(text="")
             self.media.configure(text="")
-            por_hora = None
         else:
-            self.ganho.configure(text=f"+{_moedas(vez['moedas'])}")
-            self.ganho_de.configure(text=de)
             ligado = max(0.0, vez["fim"] - vez["inicio"])
+            if vez["carteira_inicio"] is not None and vez["carteira_fim"] is not None:
+                ganho = vez["carteira_fim"] - vez["carteira_inicio"]
+                medido = vez["carteira_fim_em"] - vez["carteira_inicio_em"]
+                de = f"na carteira {quando}"
+                inicio = carteira.texto(vez["carteira_inicio"])
+                if self.bot and vez["carteira_fim_em"] == vez["carteira_inicio_em"]:
+                    texto = f"Você começou a executar com {inicio} na carteira."
+                    if rodando:
+                        texto += (" Confiro de novo às " + time.strftime(
+                            "%H:%M", time.localtime(self.bot.proxima_carteira)) + ".")
+                else:
+                    texto = (f"Começou com {inicio} na carteira · "
+                             f"{'agora' if rodando else 'terminou com'} "
+                             f"{carteira.texto(vez['carteira_fim'])}")
+                    if self.bot:
+                        texto += " (lida às " + time.strftime(
+                            "%H:%M", time.localtime(vez["carteira_fim_em"])) + ")"
+                self.na_carteira.configure(text=texto)
+            else:
+                ganho, medido = vez["moedas"], ligado
+                de = f"pelas vendas {quando}"
+                self.na_carteira.configure(
+                    text="Ainda sem ler a carteira (/carteira): o rendimento sai pelas vendas."
+                    if rodando else "Sem leitura da carteira nessa vez: o rendimento saiu "
+                                    "pelas vendas.")
+            sinal = "+" if ganho >= 0 else "−"
+            self.ganho.configure(text=f"{sinal}{_moedas(abs(ganho))}",
+                                 foreground=self.cor("verde" if ganho >= 0 else "vermelho"))
+            self.ganho_de.configure(text=de)
             texto = f"{_vendas(vez['vendas'])} em {_duracao(ligado)}"
-            por_hora = vez["moedas"] / ligado * 3600 if ligado >= MEDIA_DEPOIS else None
+            por_hora = ganho / medido * 3600 if medido >= MEDIA_DEPOIS else None
             if por_hora is None:
-                texto += " · a média por hora aparece com 5 min ligado"
+                texto += " · a média por hora aparece com 5 min medindo"
             else:
                 texto += (f" · média de {_moedas(por_hora)} por hora · "
                           f"{_moedas(por_hora / 60)} por minuto")
@@ -514,21 +763,29 @@ class Painel:
         if vez is not None and antes:
             anterior = antes[-1]
             duracao = max(60.0, anterior["fim"] - anterior["inicio"])
-            anterior_por_hora = anterior["moedas"] / duracao * 3600
-            valor.configure(text=_moedas(anterior["moedas"]))
-            detalhe.configure(text=f"{_vendas(anterior['vendas'])} em {_duracao(duracao)}\n"
-                                   f"{_curto(anterior_por_hora)} por hora")
+            if anterior["carteira_inicio"] is not None and anterior["carteira_fim"] is not None:
+                ganho_anterior = anterior["carteira_fim"] - anterior["carteira_inicio"]
+                de_onde = "na carteira · "
+            else:
+                ganho_anterior, de_onde = anterior["moedas"], ""
+            anterior_por_hora = ganho_anterior / duracao * 3600
+            valor.configure(text=("" if ganho_anterior >= 0 else "−")
+                            + _moedas(abs(ganho_anterior)))
+            detalhe.configure(text=f"{de_onde}{_vendas(anterior['vendas'])} em "
+                                   f"{_duracao(duracao)}\n{_curto(max(0, anterior_por_hora))} "
+                                   f"por hora")
         else:
             valor.configure(text="—")
             detalhe.configure(text="ainda não anotada")
 
         linhas = []
         if vez is not None and por_hora is not None:
+            dia = _curto(max(0, por_hora) * 24)
             if rodando:
-                texto = f"Nesse ritmo, o bot rende uns {_curto(por_hora * 24)} por dia ligado"
+                texto = f"Nesse ritmo, o bot rende uns {dia} por dia ligado"
             else:
-                texto = f"Naquele ritmo, o bot rendia uns {_curto(por_hora * 24)} por dia ligado"
-            if anterior_por_hora:
+                texto = f"Naquele ritmo, o bot rendia uns {dia} por dia ligado"
+            if anterior_por_hora and anterior_por_hora > 0:
                 diferenca = round(100 * (por_hora / anterior_por_hora - 1))
                 if diferenca:
                     texto += (f" ({'+' if diferenca > 0 else '−'}{abs(diferenca)}% por hora "
@@ -545,18 +802,23 @@ class Painel:
         self.ritmo.configure(text="\n".join(linhas))
 
         if rodando and not self.parar.is_set() and self.bot.vendedor.bloqueado:
+            nao_vende = "shiny" if self.bot.vendedor.vender_100 else "100%, shiny"
             self.proxima.configure(
-                fg=VERMELHO,
-                text="O time só tem Pokémon que o bot não vende (100%, shiny ou não "
-                     "reconhecido): tire algum do time para as vendas voltarem.")
+                foreground=self.cor("vermelho"),
+                text=f"O time só tem Pokémon que o bot não vende ({nao_vende} ou não "
+                     f"reconhecido): tire algum do time para as vendas voltarem.")
         elif (rodando and not self.parar.is_set()
               and self.bot.vendedor.desativado is not None):
             desde = time.strftime("%H:%M", time.localtime(self.bot.vendedor.desativado))
             de_novo = time.strftime("%H:%M:%S", time.localtime(self.bot.proxima_venda()))
-            enquanto = (f"insiste no {coletor.VOLTAR}" if self.bot.sem_ninhos
-                        else "segue coletando os ovos")
+            if self.bot.so_vender:
+                enquanto = "espera"
+            elif self.bot.sem_ninhos:
+                enquanto = f"insiste no {coletor.VOLTAR}"
+            else:
+                enquanto = "segue coletando os ovos"
             self.proxima.configure(
-                fg="black",
+                foreground=self.cor("texto"),
                 text=f"O servidor desativou o /sts às {desde} (faz isso antes de reiniciar): "
                      f"o bot {enquanto} e tenta vender de novo às {de_novo}, "
                      f"ou logo que voltar do spawn.")
@@ -569,7 +831,7 @@ class Painel:
                 minutos, segundos = divmod(int(falta + 0.999), 60)
                 texto = (f"Próxima venda em {minutos}:{segundos:02d} (às "
                          f"{time.strftime('%H:%M:%S', time.localtime(quando))}).")
-            self.proxima.configure(fg="black", text=texto)
+            self.proxima.configure(foreground=self.cor("texto"), text=texto)
         else:
             self.proxima.configure(text="")
 

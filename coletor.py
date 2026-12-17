@@ -3,7 +3,11 @@
 Vende um Magikarp a cada 2:05 (os 2 min do /sts mais 5 s de folga). Depois de
 cada venda, traz Magikarps das Box 1, 2 e 3 do PC para os slots vazios do time:
 pelo /pc ou, se ele não funcionar, pelo PC ao lado das pastures.
-Nunca vende o slot 1 (Litwick), shiny nem 100%.
+Nunca vende o slot 1 (Litwick) nem shiny; 100%, só com a opção marcada no painel.
+Com a opção "só vender" do painel, não coleta: só vende e traz das Box 1 a 3 pelo /pc.
+
+O primeiro comando de cada ligada é o /carteira (veja carteira.py): o painel mede o
+rendimento pelas moedas da carteira, lidas de novo a cada 5 min.
 
 Não altera arquivos do jogo e não usa o seu mouse e teclado: manda as teclas e
 os cliques direto para a janela do Minecraft e lê a imagem dela. Você pode usar
@@ -38,6 +42,7 @@ import sys
 import threading
 import time
 
+import carteira
 import fundo
 import gravador
 import lugares
@@ -121,7 +126,7 @@ def guardar(imagem, nome):
 
 class Bot:
     def __init__(self, vender_de_verdade=False, parar=None, vender_sem_pastures=False,
-                 respiro=RESPIRO):
+                 respiro=RESPIRO, vender_100=False, so_vender=False):
         self.parar = parar or threading.Event()  # o botão Desligar do painel
         # segundos sem você no Minecraft (e depois de ligar) até o bot mexer nele; o
         # painel muda
@@ -131,6 +136,16 @@ class Bot:
         # se depois de mais de 1 hora o /home ainda não trouxe: True = segue vendendo e
         # tentando; False = para (o painel muda)
         self.vender_sem_pastures = vender_sem_pastures
+        self.vendedor.vender_100 = vender_100  # vende também os 100% (o painel muda)
+        # True: não coleta nem usa o /home; só vende e traz das Box 1 a 3 pelo /pc (o
+        # painel muda)
+        self.so_vender = so_vender
+        # a carteira (o /carteira): a primeira leitura desta ligada e a mais nova, com
+        # os momentos
+        self.carteira_inicial = self.carteira_inicial_em = None
+        self.carteira = self.carteira_em = None
+        self.proxima_carteira = 0.0  # a primeira é o primeiro comando da ligada
+        self.falhas_carteira = 0
         self.sem_magikarps = False  # já avisou que as caixas acabaram
         self.ultimo_ovo = time.time()  # a última vez que viu ovo nas pastures
         self.ultima_volta = 0.0        # o último /home breed
@@ -420,6 +435,38 @@ class Bot:
             return INTERVALO
         return INSISTIR if self.sem_ninhos < TENTATIVAS_SEGUIDAS else INSISTIR_DEPOIS
 
+    def conferir_carteira(self):
+        """Manda o /carteira e anota as moedas (veja carteira.py)."""
+        print(hora(), f"conferindo a carteira ({carteira.COMANDO})")
+        moedas = carteira.consultar(self.esperar)
+        agora = time.time()
+        if moedas is None:
+            self.falhas_carteira += 1
+            gravador.evento("sem ler as moedas na resposta do /carteira")
+            if self.falhas_carteira >= carteira.FALHAS_SEGUIDAS:
+                espera = carteira.DESISTINDO
+                if self.falhas_carteira == carteira.FALHAS_SEGUIDAS:
+                    print(f"  não consegui ler a carteira {self.falhas_carteira} vezes "
+                          f"seguidas: o rendimento fica pelas vendas; tento a cada "
+                          f"{espera // 60} min")
+            else:
+                espera = carteira.DE_NOVO
+                print(f"  não consegui ler as moedas no chat; tento de novo em "
+                      f"{espera} s")
+            self.proxima_carteira = agora + espera
+            return
+        self.falhas_carteira = 0
+        self.proxima_carteira = agora + carteira.CADA
+        self.carteira, self.carteira_em = moedas, agora
+        if self.carteira_inicial is None:
+            self.carteira_inicial, self.carteira_inicial_em = moedas, agora
+            print(f"  Você começou a executar com {carteira.texto(moedas)} na carteira")
+        else:
+            ganho = moedas - self.carteira_inicial
+            print(f"  carteira: {carteira.texto(moedas)} "
+                  f"({'+' if ganho >= 0 else '−'}{carteira.texto(abs(ganho))} desde que "
+                  f"ligou)")
+
     def reabastecer(self):
         """Traz Magikarps das Box 1, 2 e 3 do PC para o time."""
         print(hora(), "abrindo o PC")
@@ -460,12 +507,15 @@ class Bot:
             if not fundo.limpar_tela():
                 raise fundo.Parada(fundo.MENU_PRESO)
             # longe das pastures, pode ser só o servidor voltando do reinício
-            if self.comando_pc is None and not self.sem_ninhos:
+            if self.comando_pc is None and not self.sem_ninhos and not self.so_vender:
                 self.falhas_do_comando += 1
                 if self.falhas_do_comando >= 2:
                     self.comando_pc = False
                     print("  o /pc não funciona aqui (sem VIP?): daqui em diante uso só o PC "
                           "ao lado das pastures")
+        if self.so_vender:
+            print("  só vendendo, o PC abre só pelo /pc")
+            return None
         if self.sem_ninhos:
             print("  longe das pastures, não tenho como chegar ao PC ao lado delas")
             return None
@@ -538,7 +588,13 @@ class Bot:
             f"Estado: {self.estado}",
             f"Vendendo de verdade: {v.real}; opção \"seguir só vendendo\" marcada: "
             f"{self.vender_sem_pastures}; volta a agir depois que você sai do Minecraft: "
-            f"{tempo_de_retomar(self.respiro)}",
+            f"{tempo_de_retomar(self.respiro)}; vende 100%: {self.vendedor.vender_100}; "
+            f"só vender (sem coletar): {self.so_vender}",
+            "Carteira: " + (f"começou com {carteira.texto(self.carteira_inicial)}, agora "
+                            f"{carteira.texto(self.carteira)} (lida às "
+                            + time.strftime("%H:%M:%S", time.localtime(self.carteira_em))
+                            + ")" if self.carteira_inicial is not None
+                            else f"ainda não lida ({self.falhas_carteira} falhas)"),
             f"Tentativas seguidas de voltar para as pastures sem conseguir: "
             f"{self.sem_ninhos}; {VOLTAR} nesta sessão: {self.voltas}",
             f"Último ovo visto: há {(agora - self.ultimo_ovo) / 60:.1f} min",
@@ -588,7 +644,8 @@ class Bot:
             # para o painel mostrar quanto rendeu "da vez anterior" (sessoes.csv)
             if v.real and (v.quantidade or self.desligou_em - self.ligou_em >= 60):
                 vendedor.registrar_sessao(self.ligou_em, self.desligou_em, v.quantidade,
-                                          v.total, self.ovos)
+                                          v.total, self.ovos, self.carteira_inicial,
+                                          self.carteira)
 
     def _executar(self):
         print(f"{hora()} ligado: " + ("vendendo de verdade" if self.vendedor.real
@@ -647,14 +704,21 @@ class Bot:
                 agora = time.time()
                 self.no_meio = True
                 try:
-                    if agora >= self.vendedor.proxima:
+                    if agora >= self.proxima_carteira and (
+                            self.carteira_inicial is None
+                            or self.vendedor.proxima - agora > 15):
+                        # o primeiro comando da ligada; depois, longe da hora da venda
+                        self.estado = f"conferindo a carteira ({carteira.COMANDO})"
+                        self.conferir_carteira()
+                    elif agora >= self.vendedor.proxima:
                         self.estado = "vendendo no /sts"
                         print(hora(), "abrindo o /sts")
                         motivo = self.vendedor.tentar()
                         if not motivo and self.vendedor.tem_vaga:
                             self.estado = "trazendo Magikarps das Box 1 a 3"
                             self.reabastecer()
-                    elif (agora >= proxima_coleta and self.vendedor.proxima - agora
+                    elif (not self.so_vender and agora >= proxima_coleta
+                          and self.vendedor.proxima - agora
                           > (FOLGA_VOLTAR if self.sem_ninhos else FOLGA_VENDA)):
                         if self.sem_ninhos:
                             self.estado = f"tentando voltar para as pastures ({VOLTAR})"
@@ -674,7 +738,11 @@ class Bot:
                 if motivo:
                     self._parou(motivo)
                     break
-                if self.sem_ninhos and self.jogou_ha_pouco():
+                if self.so_vender:
+                    self.estado = ("só vendendo: o servidor desativou o /sts"
+                                   if self.vendedor.desativado is not None
+                                   else "só vendendo: aguardando a próxima venda")
+                elif self.sem_ninhos and self.jogou_ha_pouco():
                     self.estado = (f"fora das pastures: uso o {VOLTAR} depois de "
                                    f"{CORTESIA // 60} min sem você no jogo")
                 elif self.sem_ninhos:

@@ -20,6 +20,9 @@ interface, e o bot tem de ler nelas o mesmo que lê na referência:
   tela e em alguns tamanhos do texto do chat (o do dono é 81,87%, e então cada
   pixel da fonte vale 3,27 pixels da tela), nas duas fontes. A imagem de verdade é a
   chat_sts_desativado.png, de testes\\amostras;
+- a resposta do /carteira no chat (as moedas): a imagem de verdade (carteira_chat.png,
+  de testes\\amostras, só o pedaço do chat) e desenhada em cada tela, tamanho do texto
+  do chat e fonte;
 - outra máquina de verdade (outra_maquina_*.png, de testes\\amostras): o /sts e os
   ninhos em outra tela, com a interface em 2 e a fonte original do Minecraft;
 - as mensagens laranja e amarelas do servidor (a resposta do /home breed, os avisos de
@@ -45,6 +48,7 @@ sys.path.insert(0, str(PASTA))
 
 from PIL import Image, ImageDraw  # noqa: E402
 
+import carteira  # noqa: E402
 import leitor  # noqa: E402
 import gravador  # noqa: E402
 import pc  # noqa: E402
@@ -205,6 +209,14 @@ CHAT_DO_REINICIO = [("Teleportando para a home breed...", LARANJA),
                     ("Teleportando para a home breed...", LARANJA),
                     ("a a a a a a a a a a a a a a a a", LARANJA),
                     ("Teleportando para a home breed...", LARANJA)]
+# a resposta do /carteira: o rótulo e o valor em cores diferentes, como o servidor manda
+CARTEIRA_VALOR = "1.234.567,8"
+CHAT_CARTEIRA = ["Carteira:",
+                 [("Moedas: ", carteira.COR_ROTULO), (CARTEIRA_VALOR, carteira.COR_VALOR)],
+                 [("Pontos: ", (221, 81, 0)), ("56", (221, 81, 0))],
+                 [("Almas: ", (140, 6, 206)), ("115", (140, 6, 206))],
+                 [("Estrelas: ", (241, 176, 1)), ("0", (241, 176, 1))],
+                 [("Coroas: ", (0, 181, 208)), ("0", (0, 181, 208))]]
 # o spawn de verdade: armaduras douradas e a barra de fome numa diagonal, e uma linha
 # laranja do servidor no chat, que a visão de antes via como 4 ninhos
 SPAWN = ("spawn_armaduras.png", "spawn_chat_do_servidor.png")
@@ -224,6 +236,8 @@ def chat_desenhado(t, cs, linhas, mundo=(40, 90, 40), fonte="ascii.png"):
     """O chat como o jogo o desenha, com as linhas da mais antiga à mais nova. Cada
     linha é um texto (branco) ou (texto, cor).
 
+    Uma linha também pode ser uma lista de pedaços (texto, cor), um depois do outro.
+
     O texto do chat tem o tamanho da interface vezes cs (o "Chat Text Size", chatScale
     nas opções): um pixel de fonte vale t.escala * cs pixels da tela, quase nunca um
     número inteiro, e um pixel da tela é pintado se o centro dele cai no pixel de
@@ -242,18 +256,23 @@ def chat_desenhado(t, cs, linhas, mundo=(40, 90, 40), fonte="ascii.png"):
                            math.ceil(u1 * s - 0.5) - 1, math.ceil(v1 * s - 0.5) - 1), fill=cor)
 
     for r, linha in enumerate(reversed(linhas)):
-        texto, tinta = (linha, BRANCO_DO_CHAT) if isinstance(linha, str) else linha
+        if isinstance(linha, str):
+            pedacos = [(linha, BRANCO_DO_CHAT)]
+        else:
+            pedacos = [linha] if isinstance(linha, tuple) else linha
         topo = base - 9 * (r + 1)
         pintar(0, topo, 4 + math.ceil(320 / cs) + 8, topo + 9, tuple(c // 2 for c in mundo))
         # a sombra (a cor do texto a 1/4), e o texto
-        for desvio, cor in ((1, tuple(c // 4 for c in tinta)), (0, tinta)):
+        for desvio in (1, 0):
             pena = 4
-            for letra in texto:
-                avanco, acesos = glifo_do_chat(letra, fonte)
-                for x, y in acesos:
-                    u, v = pena + x + desvio, topo + 1 + y + desvio
-                    pintar(u, v, u + 1, v + 1, cor)
-                pena += avanco
+            for texto, tinta in pedacos:
+                cor = tuple(c // 4 for c in tinta) if desvio else tinta
+                for letra in texto:
+                    avanco, acesos = glifo_do_chat(letra, fonte)
+                    for x, y in acesos:
+                        u, v = pena + x + desvio, topo + 1 + y + desvio
+                        pintar(u, v, u + 1, v + 1, cor)
+                    pena += avanco
     return imagem
 
 
@@ -332,7 +351,9 @@ def no_menu_relativo(t, x, y, menu):
 
 REF = medidas(tela.REF_LARGURA, tela.REF_ALTURA, 0)
 MIRA_REF = mira(REF)
-imagens = {p.name: Image.open(p).convert("RGB") for p in sorted(AMOSTRAS.glob("*.png"))}
+# carteira_chat.png é só um pedaço do chat: fica para o teste da carteira
+imagens = {p.name: Image.open(p).convert("RGB") for p in sorted(AMOSTRAS.glob("*.png"))
+           if p.name != "carteira_chat.png"}
 # o mundo: as amostras da pasta do bot; as fotos do monitor inteiro (1920x1080) têm a
 # área do jogo embaixo da barra de título
 for nome, arquivo in (("mundo_noite", "amostra_lanterna.png"), ("mundo_dia1", "amostra_mundo.png"),
@@ -380,6 +401,23 @@ for fonte in leitor.FONTES:
 print(f"/sts desativado no chat: lido em {demora:.2f} s na imagem de verdade e em "
       f"{(time.perf_counter() - inicio_branco) / 2 / len(leitor.FONTES):.2f} s com o mundo "
       "branco atrás")
+
+# a resposta do /carteira: a imagem de verdade (só o pedaço do chat), e nenhuma outra
+real = Image.open(AMOSTRAS / "carteira_chat.png").convert("RGB")
+lido = leitor.ler_no_chat(real, carteira.ROTULO, carteira.COR_ROTULO, carteira.COR_VALOR,
+                          "0123456789.,", 4 * CHAT_DONO)
+conferir(lido == "2.798.178,2", f"referência: leu a carteira de verdade como {lido!r}")
+conferir(carteira.numero(lido) == 2798178.2 and carteira.texto(2798178.2) == "2.798.178,2"
+         and carteira.texto(5) == "5" and carteira.numero("12,3,4") is None,
+         "referência: as contas da carteira")
+outras = [n for n, i in imagens.items() if carteira.ler(i) is not None]
+conferir(not outras, f"referência: leu uma carteira em {outras}")
+# duas respostas no chat: vale a mais nova (a de baixo)
+duas = chat_desenhado(REF, CHAT_DONO, [[("Moedas: ", carteira.COR_ROTULO),
+                                        ("9.999", carteira.COR_VALOR)]] + CHAT_CARTEIRA)
+conferir(carteira.ler(duas) == 1234567.8, f"referência: leu {carteira.ler(duas)} com duas "
+         "respostas do /carteira no chat")
+print(f"carteira no chat: leu {lido} na imagem de verdade")
 opcoes.pop("chatScale")
 
 # o seu mouse passando por cima do jogo durante a leitura da dica: lê de novo; sem
@@ -527,6 +565,9 @@ for largura, altura, escolhida, nome in TELAS:
             conferir(not vendedor.sts_desativado(chat_desenhado(t, cs, CHAT_OUTRO, fonte=fonte)),
                      f"{nome}, chat em {cs:.0%}, {fonte}: viu o /sts desativado numa mensagem "
                      "do /pc")
+            lida = carteira.ler(chat_desenhado(t, cs, CHAT_CARTEIRA, (255, 255, 255), fonte))
+            conferir(lida == carteira.numero(CARTEIRA_VALOR),
+                     f"{nome}, chat em {cs:.0%}, {fonte}: leu a carteira como {lida}")
     opcoes.pop("chatScale", None)
 
     # mundo (a escala da interface não muda o mundo: só com a automática)

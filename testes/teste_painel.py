@@ -3,9 +3,11 @@
 uso, na pasta do bot:  python testes\\teste_painel.py
 
 Abre a janela do painel por uns 20 s: liga (e confere que o bot espera antes de mexer
-no jogo), desliga no meio de uma "coleta", liga com você "no jogo", você sai dele, volta,
-escolhe "Instantâneo" para voltar a agir (o bot age logo que você sai, e a escolha fica
-guardada) e fecha. Com --escondido, roda sem mostrar a janela. As fotos da janela e o
+no jogo e que o primeiro comando é o /carteira, lido e mostrado no painel), desliga no
+meio de uma "coleta", liga com você "no jogo", você sai dele, volta, escolhe
+"Instantâneo" para voltar a agir (o bot age logo que você sai, e a escolha fica
+guardada), marca "só vender" e "vender também os 100%" (valem no bot ligado), troca o
+tema e fecha. Com --escondido, roda sem mostrar a janela. As fotos da janela e o
 registro do teste ficam em testes\\saida. O vendas.csv só é lido, e a escolha do tempo
 vai para um arquivo do teste, não para o seu.
 """
@@ -28,6 +30,7 @@ import coletor  # noqa: E402
 import fundo  # noqa: E402
 import gravador  # noqa: E402
 import painel  # noqa: E402
+import tela  # noqa: E402
 import vendedor  # noqa: E402
 from PIL import Image  # noqa: E402
 gravador.usar_pasta(Path(__file__).resolve().parent / "saida" / "gravacao_teste")
@@ -43,7 +46,15 @@ if fundo._janela():
 
 # ---- o jogo de mentira ----
 QUADRO = Image.open(PASTA / "amostra_lanterna.png").convert("RGB")
+# a resposta do /carteira (a imagem de verdade, só o chat), no lugar do chat do jogo
+CARTEIRA = QUADRO.copy()
+CARTEIRA.paste(Image.open(Path(__file__).resolve().parent / "amostras" / "carteira_chat.png")
+               .convert("RGB"), (0, 600))
+# o chat do jogo do dono, sem ler as opções do seu jogo
+tela.opcoes = lambda agora=False: {"chatScale": "0.8186619718309859"}
 teclas = []          # (momento, ação, tecla)
+escritos = []        # os comandos escritos no chat
+resposta = {"carteira": 0}  # quantas imagens ainda mostram a resposta do /carteira
 jogo = {"motivo": None}
 fundo.motivo_para_esperar = lambda: jogo["motivo"]
 fundo.pausa_ao_perder_foco = lambda: False
@@ -52,13 +63,21 @@ fundo.limpar_tela = lambda: True
 def _ver():
     if jogo["motivo"]:
         raise fundo.Indisponivel(jogo["motivo"])
+    if resposta["carteira"]:
+        resposta["carteira"] -= 1
+        return CARTEIRA.copy()
     return QUADRO.copy()
+def _escrever(texto):
+    escritos.append(texto)
+    if texto == "/carteira":
+        resposta["carteira"] = 3
 fundo.ver = _ver
 fundo.apertar = lambda n: teclas.append((time.time(), "apertar", n))
 fundo.soltar = lambda n: teclas.append((time.time(), "soltar", n))
 fundo.soltar_tudo = lambda todas=False: teclas.append((time.time(), "soltar_tudo", "-"))
 fundo.tecla = lambda n, s=0.05: teclas.append((time.time(), "tecla", n))
-fundo.escrever = fundo.mover = fundo.clicar_direito = lambda *a: None
+fundo.escrever = _escrever
+fundo.mover = fundo.clicar_direito = lambda *a: None
 fundo.clicar_esquerdo = lambda *a: None
 fundo.seu_mouse = lambda: (0, 0, False)  # o seu mouse parado, longe do jogo
 # sem venda durante o teste: a última "venda" foi agora
@@ -127,6 +146,14 @@ def passo1():
 
 
 def passo2(_):
+    # o primeiro comando foi o /carteira, e o painel mostra com quanto começou
+    p.atualizar(de_novo=False)
+    mostrado = p.na_carteira.cget("text")
+    ok = (escritos[:1] == ["/carteira"] and p.bot.carteira_inicial == 2798178.2
+          and "2.798.178,2" in mostrado and "na carteira" in p.ganho_de.cget("text"))
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: comandos {escritos}; carteira "
+            f"{p.bot.carteira_inicial}; no painel: {mostrado!r}, {p.ganho_de.cget('text')!r}")
     relatar("o bot está andando agachado; Desligar")
     foto("painel_2_ligado")
     pedido = time.time()
@@ -194,6 +221,27 @@ def passo5(_):
     relatar(f"{'ok' if ok else 'FALHOU'}: escolheu Instantâneo: o bot ligado passa a "
             f"{p.bot.respiro} s, guardado {guardado}; você sai do jogo")
     foto("painel_6_instantaneo")
+    # só vender e vender os 100%: valem no bot ligado e ficam guardados
+    p.so_vender.set(True)
+    p._mudou_so_vender()
+    p.vender_100.set(True)
+    p._mudou_vender_100()
+    guardado = painel._preferencias()
+    ok = (p.bot.so_vender and p.bot.vendedor.vender_100 and guardado.get("so_vender") is True
+          and guardado.get("vender_100") is True)
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: só vender e vender os 100% no bot ligado: "
+            f"{p.bot.so_vender}, {p.bot.vendedor.vender_100}; guardado {guardado}")
+    # o tema escuro: fica guardado, e o botão passa a oferecer o claro
+    p._trocar_tema()
+    ok = (painel._preferencias().get("tema") == "escuro"
+          and p.botao_tema.cget("text") == "Tema claro"
+          and str(p.registro.cget("background")) == painel.TEMAS["escuro"]["registro"])
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: tema escuro: botão {p.botao_tema.cget('text')!r}")
+    p.abas.select(2)
+    foto("painel_7_escuro_configuracoes")
+    p.abas.select(0)
     jogo["motivo"] = None
 
     def agiu(segundos):

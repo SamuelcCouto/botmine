@@ -3,6 +3,26 @@
 As versões que vão para quem usa o bot. A v1 e a v2 foram mandadas em zip; a partir da
 v3, ficam nas [releases do GitHub](https://github.com/SamuelcCouto/botmine/releases).
 
+## v4 (17/12/2026)
+
+O painel novo, em abas, e o rendimento pela carteira.
+
+- **Rendimento pela carteira:** o primeiro comando do bot ao ligar é o `/carteira`. O
+  registro diz "Você começou a executar com X na carteira", e o bot confere de novo a
+  cada 5 min. O número grande do painel passou a ser quanto a carteira subiu desde que
+  ligou, com a média por hora e por minuto. Os cartões (última hora, hoje, desde
+  sempre) continuam pelas vendas no `/sts`.
+- **Abas:** Rendimento (só os números), Registro (só o que o bot escreve) e
+  Configurações (as escolhas, que valem na hora, mesmo com o bot ligado, e ficam
+  guardadas para a próxima vez).
+- **Só vender:** uma opção para o bot não coletar os ovos: ele vende e traz Magikarps
+  das Box 1 a 3 pelo `/pc`, onde o personagem estiver, sem andar e sem o `/home breed`.
+- **Vender também os 100%:** uma opção para vender os Magikarps com IVs 100% (começa
+  desmarcada). Shiny e o Pokémon do slot 1 nunca são vendidos.
+- **Tema escuro:** o botão no canto troca entre o claro e o escuro.
+- A caixa "seguir só vendendo se as pastures não voltarem" também passou a ficar
+  guardada.
+
 ## v3 (14/12/2026)
 
 O bot passou a se chamar **carsex** (antes, "Bot das pastures"). Para quem tinha o

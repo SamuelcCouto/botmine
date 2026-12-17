@@ -111,18 +111,26 @@ def tela_sts(imagem):
                for x, y in barras) >= 3
 
 
-def sts_desativado(imagem):
-    """True se o chat mostra que o servidor desativou o /sts."""
+def recorte_do_chat(imagem):
+    """(o pedaço da tela com as últimas linhas do chat, os pixels da tela por pixel de
+    fonte nele), ou None se o texto do chat for pequeno demais para ler (o bot avisa
+    ao ligar)."""
     largura, altura = imagem.size
     g = tela.medidas(largura, altura).escala
     # o texto do chat tem o tamanho da interface vezes o "Chat Text Size" das opções
     s = g * tela._numero(tela.opcoes().get("chatScale"), 1.0)
     if s < MENOR_LETRA:
-        return False  # pequeno demais para ler (o bot avisa ao ligar)
+        return None
     # o chat fica embaixo, à esquerda: a última linha logo acima da barra de vida
     recorte = imagem.crop((0, max(0, int(altura - 40 * g - 110 * s)),
                            min(largura, 340 * g), max(1, altura - 36 * g)))
-    return no_chat(recorte, DESATIVADO, s)
+    return recorte, s
+
+
+def sts_desativado(imagem):
+    """True se o chat mostra que o servidor desativou o /sts."""
+    chat = recorte_do_chat(imagem)
+    return chat is not None and no_chat(chat[0], DESATIVADO, chat[1])
 
 
 def aviso_do_chat(escala):
@@ -183,16 +191,23 @@ def _momento(texto):
     return time.mktime(time.strptime(texto, "%Y-%m-%d %H:%M:%S"))
 
 
-def registrar_sessao(inicio, fim, vendas, moedas, ovos):
-    """Anota em sessoes.csv uma vez que o bot ficou ligado (de `inicio` a `fim`)."""
+COLUNAS_SESSOES = ["inicio", "fim", "vendas", "moedas", "ovos", "carteira_inicio",
+                   "carteira_fim"]
+
+
+def registrar_sessao(inicio, fim, vendas, moedas, ovos, carteira_inicio=None,
+                     carteira_fim=None):
+    """Anota em sessoes.csv uma vez que o bot ficou ligado (de `inicio` a `fim`), com a
+    carteira (o /carteira) na primeira e na última leitura, se leu."""
     def gravar():
         novo = not ARQUIVO_SESSOES.exists()
         with ARQUIVO_SESSOES.open("a", newline="", encoding="utf-8") as f:
             escritor = csv.writer(f)
             if novo:
-                escritor.writerow(["inicio", "fim", "vendas", "moedas", "ovos"])
+                escritor.writerow(COLUNAS_SESSOES)
             escritor.writerow([_texto_da_hora(inicio), _texto_da_hora(fim), vendas, moedas,
-                               ovos])
+                               ovos, "" if carteira_inicio is None else carteira_inicio,
+                               "" if carteira_fim is None else carteira_fim])
     try:
         com_insistencia(gravar)
     except OSError as erro:
@@ -201,19 +216,29 @@ def registrar_sessao(inicio, fim, vendas, moedas, ovos):
 
 def sessoes():
     """As vezes que o bot ficou ligado, da mais antiga para a mais nova:
-    [{"inicio", "fim" (momentos), "vendas", "moedas", "ovos"}]."""
+    [{"inicio", "fim" (momentos), "vendas", "moedas", "ovos", "carteira_inicio",
+    "carteira_fim" (None se não leu)}].
+
+    Lê as colunas pela posição: até a v3, o arquivo começava com um cabeçalho sem as
+    colunas da carteira, e as linhas novas as acrescentam no fim.
+    """
     if not ARQUIVO_SESSOES.exists():
         return []
     def ler():
         with ARQUIVO_SESSOES.open(encoding="utf-8") as f:
-            return list(csv.DictReader(f))
+            return list(csv.reader(f))[1:]
+
+    def numero(partes, i):
+        return float(partes[i]) if len(partes) > i and partes[i] else None
     lidas = []
-    for linha in com_insistencia(ler):
+    for partes in com_insistencia(ler):
         try:
-            lidas.append({"inicio": _momento(linha["inicio"]), "fim": _momento(linha["fim"]),
-                          "vendas": int(linha["vendas"]), "moedas": int(linha["moedas"]),
-                          "ovos": int(linha.get("ovos") or 0)})
-        except (KeyError, TypeError, ValueError):
+            lidas.append({"inicio": _momento(partes[0]), "fim": _momento(partes[1]),
+                          "vendas": int(partes[2]), "moedas": int(partes[3]),
+                          "ovos": int(partes[4]) if len(partes) > 4 and partes[4] else 0,
+                          "carteira_inicio": numero(partes, 5),
+                          "carteira_fim": numero(partes, 6)})
+        except (IndexError, TypeError, ValueError):
             continue  # uma linha estragada não atrapalha as outras
     return lidas
 
@@ -283,6 +308,7 @@ class Vendedor:
         self.vendeu = False     # a última ida ao /sts vendeu
         self.tem_vaga = False   # o time ficou com slot vazio
         self.bloqueado = False  # o time só tem Pokémon que o bot não vende
+        self.vender_100 = False  # vende também os Magikarps 100% (o painel muda)
         # o último V ou a última recusa do /sts; vale também depois de reiniciar o bot
         self.ultima_venda = _ultima_venda_registrada()
         self.proxima = self.liberada() - ANTECEDENCIA  # quando abrir o /sts
@@ -400,7 +426,8 @@ class Vendedor:
                 presos += 1
                 continue
             ivs, preco, shiny = dica["ivs"], dica["preco"], dica["shiny"]
-            if preco is None or not pode_vender(slot, "Magikarp", ivs, shiny):
+            if preco is None or not pode_vender(slot, "Magikarp", ivs, shiny,
+                                                self.vender_100):
                 print(f"  slot {slot}: guardado (ivs={ivs}, shiny={shiny})")
                 presos += 1
                 continue
@@ -414,7 +441,8 @@ class Vendedor:
             self.bloqueado = True
             self.proxima = time.time() + ESPERA_VENDA
             if not estava_bloqueado:
-                print("  AVISO: o time só tem Pokémon que eu não vendo (100%, shiny ou não")
+                print("  AVISO: o time só tem Pokémon que eu não vendo ("
+                      + ("shiny" if self.vender_100 else "100%, shiny") + " ou não")
                 print("  reconhecido). Tire algum do time; enquanto isso, sigo coletando os ovos.")
                 ctypes.windll.kernel32.Beep(800, 600)
             return None

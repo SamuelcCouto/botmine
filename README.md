@@ -32,8 +32,9 @@ O que mudou em cada versão: [CHANGELOG.md](CHANGELOG.md).
 
 ## O que ele nunca vende
 
-O Pokémon do slot 1 do time, shiny, Magikarp com IVs 100% e qualquer Pokémon cuja dica
-ele não consiga ler. Venda não tem volta.
+O Pokémon do slot 1 do time, shiny e qualquer Pokémon cuja dica ele não consiga ler.
+Magikarp com IVs 100%, só se você marcar "Vender também os Magikarps 100%" nas
+Configurações do painel. Venda não tem volta.
 
 ## Para quem mexe no código
 
