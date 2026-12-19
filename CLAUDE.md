@@ -30,10 +30,12 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 - Ritmo do `/sts`: clicar no Pokémon 2:05 depois do V anterior (os 2 min do servidor mais
   5 s de folga).
 - Sem ver as pastures (o servidor manda todos para o spawn), o bot usa `/home breed`: a
-  home que o dono marcou de frente para as pastures. Depois de reiniciar, o servidor
-  demora um tempo indefinido para o `/home` funcionar (responde "Teleportando..." e não
-  teleporta): o bot insiste (a cada 10 s nas primeiras 20 vezes, depois a cada 2 min),
-  vendendo enquanto isso; sem a caixa "seguir só vendendo", para depois de mais de 1 hora.
+  home que o dono marcou de frente para as pastures. Fora delas (não vê os 4 ninhos em
+  duas olhadas, 11 s uma da outra), ele só vende e, depois de cada venda ou tentativa no
+  `/sts`, usa o `/home breed` (o primeiro na hora; no máximo 1 a cada 90 s), até voltar
+  a ver as pastures, e nunca para por isso: "vender e tentar voltar, sem spammar" (o
+  dono, na v4.5). Depois de reiniciar, o servidor demora um tempo indefinido para o
+  `/home` funcionar (responde "Teleportando..." e não teleporta).
 - Perto de reiniciar, o servidor desativa o `/sts` ("O comando /sts está desativado no
   momento.") e depois manda todos para o spawn. Isso não é falha: o bot segue coletando
   os ovos, tenta o `/sts` de novo a cada 3 min e, de volta do spawn pelo `/home breed`,
@@ -41,34 +43,34 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 - O bot só mexe nas caixas "Box 1", "Box 2" e "Box 3" do PC (pega da 1; a 2 e a 3 quando
   a anterior acaba). Sem achar uma delas em 53 passadas de caixa, desliga avisando que a
   configuração das boxes está incorreta e pede para conferir se as 3 existem.
-- O PC abre primeiro pelo `/pc` (que no servidor é do VIP; o dono tem). Só se ele não abrir,
-  o bot usa um bloco de PC colado nas pastures, na fileira delas: à direita da 4ª e/ou à
-  esquerda da 1ª. Clique direito no bloco abre a mesma tela do `/pc`.
+- A chave "VIP" do painel (começa ligada; o dono tem VIP) separa o que é de VIP e de
+  jogador casual, para features futuras. Ligada, o PC abre primeiro pelo `/pc` (que no
+  servidor é do VIP) e, só se ele não abrir, por um bloco de PC colado nas pastures, na
+  fileira delas: à direita da 4ª e/ou à esquerda da 1ª. Desligada, o bot nem tenta o
+  `/pc` e vai direto ao bloco. Clique direito no bloco abre a mesma tela do `/pc`.
 
 ## Como usar
 - Dois cliques em `carsex.pyw` ou no atalho "Abrir carsex", na área de trabalho, abrem o
   painel. Em cima, sempre à vista: a situação, Ligar, Desligar e o botão do tema (claro
-  ou escuro). Fechar a janela também desliga. Três abas:
+  ou escuro). Fechar a janela também desliga. Três abas (o dono pediu pouco texto):
   - Rendimento: em destaque, quanto a carteira subiu desde que ligou (sem leitura da
-    carteira, a soma das vendas), com quanto começou e quanto tem, a média por hora e
-    por minuto; cartões pelas vendas (última hora, hoje, vez anterior ligado, de
-    `sessoes.csv`, e desde sempre), a projeção do dia, o aproveitamento (vendas feitas /
-    possíveis, 1 a cada 2:05), os ovos e a contagem até a próxima venda.
-  - Registro: só o que o bot escreve.
+    carteira, a soma das vendas), com a hora da última leitura ao lado; a contagem até
+    a próxima venda, grande; pelas vendas, a última hora e a média por minuto; numa
+    linha, os ovos e o aproveitamento (vendas feitas / possíveis, 1 a cada 2:05).
+    Desligado, mostra a última vez ligado (de `sessoes.csv`).
   - Configurações: valem na hora, com o bot ligado, e ficam em `preferencias.json`.
-    "Voltar a agir depois que você sai do Minecraft" (Instantâneo, 10 s, 15 s, 30 s,
-    1 min; sem escolher, 1 min): o tempo sem você no jogo (e depois de Ligar) até o bot
-    mexer nele. "Só vender, sem coletar": não coleta, não anda, não usa o `/home breed`;
-    vende e traz das Box 1 a 3 só pelo `/pc`. "Seguir só vendendo se as pastures não
-    voltarem": longe das pastures, o bot insiste no `/home breed` e segue vendendo
-    (abrindo o PC só pelo `/pc`); se em mais de 1 hora não voltar, marcada ele segue
-    assim, desmarcada ele para. "Vender também os Magikarps 100%". E "Salvar gravação",
-    que guarda o que houve nos últimos minutos. As Box 1 a 3 valem sempre.
-- `pythonw carsex.pyw --ligar --so-vendendo` abre o painel já ligado e com a
-  caixa marcada (para religar sem clicar). Com `--minimizado`, ele abre minimizado e
-  devolve o foco a quem o tinha: use sempre ao religar com o dono no PC (o Tk ignora o
-  "minimizado e sem foco" do STARTUPINFO e do `start /min`). Fechar o painel (WM_CLOSE)
-  desliga com segurança.
+    "Voltar a agir depois que você sai do jogo" (Instantâneo, 10 s, 15 s, 30 s, 1 min;
+    sem escolher, 1 min): o tempo sem você no jogo (e depois de Ligar) até o bot mexer
+    nele. A chave "VIP". "Só vender, sem coletar os ovos": não coleta, não anda, não usa
+    o `/home breed`; vende e traz das Box 1 a 3 só pelo `/pc` (sem VIP, não abre o PC).
+    "Vender também os Magikarps 100%". E "Salvar gravação", que guarda o que houve nos
+    últimos minutos. As Box 1 a 3 valem sempre.
+  - Registro: só o que o bot escreve.
+- `pythonw carsex.pyw --ligar` abre o painel já ligado (para religar sem clicar; o
+  `--so-vendendo` das versões antigas é aceito e não faz nada). Com `--minimizado`, ele
+  abre minimizado e devolve o foco a quem o tinha: use sempre ao religar com o dono no
+  PC (o Tk ignora o "minimizado e sem foco" do STARTUPINFO e do `start /min`). Fechar o
+  painel (WM_CLOSE) desliga com segurança.
 - Pelo terminal: `python coletor.py --vender` (sem `--vender`, só mostra o que venderia).
   Ctrl+C no meio de uma venda pode vender sem registrar: o painel não tem esse problema.
 - Para compartilhar: `python gerar_exe.py` gera o exe (PyInstaller, um arquivo só, sem
@@ -102,8 +104,9 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 - `carsex.pyw`: os dois cliques que abrem o painel.
 - `README.md`: a página do GitHub (baixar, atualizar, desenvolver, publicar uma versão).
   `CHANGELOG.md`: o que mudou em cada versão.
-- `painel.py`: a janela (abas, temas) e os indicadores. `coletor.py`: o laço (o
-  /carteira, coleta, venda, PC; o PC ao lado das pastures). `carteira.py`: o /carteira
+- `painel.py`: a janela (abas, temas, a chave VIP) e os indicadores. `coletor.py`: o
+  laço (o /carteira, coleta, a olhada a cada 5 s, venda, PC; o PC ao lado das pastures;
+  fora delas, o `/home breed` depois de cada venda). `carteira.py`: o /carteira
   (manda e lê as moedas no chat). `vendedor.py`: venda no /sts e as contas (vendas.csv, sessoes.csv).
   `regras.py`: o que pode ser vendido. `pc.py`: das Box 1 a 3 para o time (acha as caixas
   pelo nome). `lugares.py`: onde ficam os dados (a pasta do bot ou do exe), os recursos
@@ -121,10 +124,10 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   hora da última venda, que segura a próxima. Não apagar nem editar com o bot ligado.
 - `sessoes.csv`: uma linha por vez que o bot ficou ligado (início, fim, vendas, moedas,
   ovos e, desde a v4, a carteira na primeira e na última leitura), escrita ao desligar.
-  Dá a "vez anterior ligado" do painel. As linhas de antes da v4 não têm a carteira: o
+  Dá o rendimento da última vez ligado, que o painel mostra desligado. As linhas de antes da v4 não têm a carteira: o
   bot lê as colunas pela posição.
 - `preferencias.json`: o que se escolhe no painel e fica para a próxima vez (as
-  Configurações e o tema). Sem ele: 1 min, opções desmarcadas, tema claro.
+  Configurações e o tema). Sem ele: 1 min, VIP ligado, opções desmarcadas, tema claro.
 - `registro.txt`: tudo o que o painel mostrou (passou de 1 MB, vira `registro_antigo.txt`).
 - `gravacao/`: a caixa-preta. `eventos.txt` (cada tecla, clique, imagem e o que foi
   reconhecido, com milésimos), `fotos/` (uma por minuto, 3 h) e `paradas/` (uma pasta por
@@ -143,8 +146,9 @@ Na pasta do bot:
 - `python testes\teste_painel.py`: o painel com o bot de verdade e um jogo de mentira (abre
   a janela por uns 20 s; com `--escondido`, roda sem mostrar a janela, para não tirar o
   foco de quem está usando o PC), inclusive o `/carteira` como primeiro comando (com a
-  resposta de verdade), o tempo para voltar a agir, "só vender" e "vender os 100%"
-  trocados com o bot ligado, e o tema escuro.
+  resposta de verdade), a contagem da próxima venda e o `/sts` desativado, o tempo
+  para voltar a agir, "só vender", "vender os 100%" e a chave VIP trocados com o bot
+  ligado, e o tema escuro.
 - `python testes\teste_telas.py`: outras telas e escalas de interface, com imagens do jogo
   redesenhadas, e a mensagem do `/sts` desativado no chat, desenhada como o jogo desenha
   (em cada tela e tamanho do texto do chat), nas duas fontes; as mensagens laranja do
@@ -155,13 +159,15 @@ Na pasta do bot:
   chat e fonte).
 - `python testes\teste_pausa.py`: menu de pausa e telas fora do jogo (desenhadas, nas
   duas fontes, e uma real), `limpar_tela` (e a tela que o Esc não fecha, como o jogo
-  carregando), o `/home breed` (e o servidor que demora a teleportar depois de
-  reiniciar), a caixa-preta e o laço (o `/carteira` primeiro, e o "só vender"), com um
-  jogo de mentira.
+  carregando), fora das pastures (o `/home breed` na hora e depois de cada venda, sem
+  spammar, e o servidor que demora a teleportar depois de reiniciar), o ninho vazio de
+  perto, a caixa-preta e o laço (o `/carteira` primeiro, o "só vender" e a olhada a
+  cada 5 s), com um jogo de mentira.
 - `python testes\teste_pc.py`: a busca das Box 1 a 3 (fora de ordem, faltando, 53
   passadas, o PC aberto na última caixa), o reabastecer (e a espera do slot vendido
-  aparecer vazio), o `/pc` e o PC ao lado das pastures (e o "só vender", que não anda),
-  o ninho da mira e as contas do painel, com um PC de mentira.
+  aparecer vazio), o `/pc` e o PC ao lado das pastures (e o "só vender", que não anda;
+  e sem VIP), o ninho da mira (também de perto, agachado, em imagens de verdade:
+  `mira_agachado_*.png`) e as contas do painel, com um PC de mentira.
 - `python testes\teste_painel_jogo.py`: no jogo de verdade, e vende de verdade. Só com o
   dono de acordo.
 

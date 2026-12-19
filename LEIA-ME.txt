@@ -78,14 +78,14 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   não achar as 3 em até 53 passadas, ele desliga e avisa que a configuração das boxes
   está incorreta: confira se as caixas "Box 1", "Box 2" e "Box 3" existem.
 
-- O PC: o bot abre o PC com o comando /pc. Se o /pc não funcionar para você (no
-  servidor, ele é do VIP), coloque um bloco de PC colado nas pastures, na mesma
-  fileira delas: um logo à direita da 4ª pasture ou logo à esquerda da 1ª (ou os
-  dois). Fica assim, vendo de frente:
+- O PC: com a chave VIP ligada nas Configurações (como começa), o bot abre o PC com
+  o comando /pc, que no servidor é do VIP. Sem VIP, desligue a chave e coloque um
+  bloco de PC colado nas pastures, na mesma fileira delas: um logo à direita da 4ª
+  pasture ou logo à esquerda da 1ª (ou os dois). Fica assim, vendo de frente:
        [PC] [pasture 1] [pasture 2] [pasture 3] [pasture 4] [PC]
-  Sem o /pc, o bot para na frente da pasture da ponta, anda 1 bloco até o PC e clica
-  nele com o botão direito (abre a mesma tela do /pc). Depois volta. Deixe o caminho
-  livre.
+  O bot para na frente da pasture da ponta, anda 1 bloco até o PC e clica nele com o
+  botão direito (abre a mesma tela do /pc). Depois volta. Deixe o caminho livre. Com
+  VIP, o PC ao lado também serve de reserva, se o /pc não abrir.
 
 - Personagem de frente para as 4 pastures, vendo as 4 inteiras, com os ninhos numa
   fileira. Um pouco afastado é melhor: as 4 pastures com folga na tela, sem a mão do
@@ -97,25 +97,27 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   ovos.
 - Parado nesse lugar, olhando para as pastures, marque a home "breed":
        /sethome breed
-  Quando o servidor manda todo mundo para o spawn, o bot deixa de ver as pastures e
-  usa o /home breed para voltar. Logo depois de o servidor reiniciar, o /home pode
-  demorar a funcionar (ele responde "Teleportando..." e não teleporta): o bot insiste,
-  a cada 10 segundos nas primeiras 20 vezes e depois a cada 2 minutos, e segue vendendo
-  enquanto isso. Ele também usa o /home breed se a câmera ficar de lado para as
-  pastures, ou se passar 20 minutos "vendo" pastures sem nenhum ovo (o normal é um ovo
-  a cada 2 a 5 minutos). Depois que você joga, ele espera 5 minutos com você fora do
-  jogo antes de usar o /home: se você estiver jogando em outro lugar e trocar de
-  janela, ele não te puxa de volta.
+  Quando o servidor manda todo mundo para o spawn, o bot percebe (deixa de ver as 4
+  pastures) e passa a só vender: usa o /home breed na hora e, depois, a cada venda,
+  até voltar a ver as pastures. Logo depois de o servidor reiniciar, o /home pode
+  demorar a funcionar (ele responde "Teleportando..." e não teleporta): o bot segue
+  vendendo e tentando, sem desistir. Ele também usa o /home breed se a câmera ficar de
+  lado para as pastures, se passar 20 minutos "vendo" pastures sem nenhum ovo (o
+  normal é um ovo a cada 2 a 5 minutos) ou vendo ovos sem conseguir pegar nenhum.
+  Depois que você joga, ele espera 5 minutos com você fora do jogo antes de usar o
+  /home: se você estiver jogando em outro lugar e trocar de janela, ele não te puxa de
+  volta.
 
 
 3. USAR
 -------
 - Em cima do painel ficam Ligar, Desligar e o botão do tema (claro ou escuro). Fechar
   o painel também desliga. Embaixo, três abas:
-    Rendimento      quanto o bot rende (veja "QUANTO O BOT RENDE", abaixo).
-    Registro        tudo o que o bot está fazendo, na hora.
+    Rendimento      quanto o bot rende e quando é a próxima venda (veja "QUANTO O
+                    BOT RENDE", abaixo).
     Configurações   as escolhas abaixo e o botão "Salvar gravação". Valem na hora,
                     mesmo com o bot ligado, e ficam guardadas para a próxima vez.
+    Registro        tudo o que o bot está fazendo, na hora.
 - Enquanto você estiver no Minecraft, o bot espera. Depois que você sai dele (clica em
   outra janela), e também depois de Ligar, ele espera mais um tempo antes de mexer no
   jogo. Você escolhe esse tempo nas Configurações, em "Voltar a agir depois que você sai
@@ -124,10 +126,11 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   jogo; com um tempo curto, ele volta a render mais cedo, mas pode fechar um menu que
   você deixou aberto ou estar com o /sts aberto quando você voltar.
 - As outras Configurações:
-    Só vender, sem coletar os ovos nas pastures: o bot só vende no /sts e traz
-      Magikarps das Box 1 a 3 pelo /pc, onde o personagem estiver: não anda e não usa o
-      /home breed. Precisa do /pc.
-    Seguir só vendendo se as pastures não voltarem: veja "Longe das pastures", abaixo.
+    VIP: ligada (como começa), o PC abre pelo /pc; desligada, pelo PC ao lado das
+      pastures (veja "O PC", no item 2).
+    Só vender, sem coletar os ovos: o bot só vende no /sts e traz Magikarps das Box 1
+      a 3 pelo /pc, onde o personagem estiver: não anda e não usa o /home breed. Sem
+      VIP, ele vende só o que já está no time.
     Vender também os Magikarps 100%: desmarcada (como começa), os 100% ficam no time e
       tirá-los é com você, à mão. Shiny e o slot 1 nunca são vendidos.
 - Se você mexer o mouse dentro do jogo, a câmera gira: deixe o personagem de frente
@@ -136,45 +139,39 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   do jogo. Enquanto o seu mouse mexe em cima do Minecraft, o bot não lê nem clica no
   /sts e no PC: ele espera o mouse parar ou sair dali.
 - QUANTO O BOT RENDE, na aba Rendimento:
-    em destaque     quanto a sua carteira subiu desde que você ligou o bot. O primeiro
-                    comando do bot é o /carteira, e o registro diz "Você começou a
-                    executar com X na carteira"; depois, ele confere de novo a cada 5
-                    minutos. Embaixo: com quanto começou e quanto tem agora, quantas
-                    vendas, há quanto tempo e, depois de 5 minutos medindo, a média por
-                    hora e por minuto. Se não conseguir ler a carteira no chat (veja o
-                    chat no item 2), o destaque sai pela soma das vendas.
+    em destaque     quanto a sua carteira subiu desde que você ligou o bot, com a hora
+                    em que ele a leu por último. O primeiro comando do bot é o
+                    /carteira, e o registro diz "Você começou a executar com X na
+                    carteira"; depois, ele confere de novo a cada 5 minutos. Se não
+                    conseguir ler a carteira no chat (veja o chat no item 2), o
+                    destaque sai pela soma das vendas.
                     Como é a carteira de verdade, o que você ganha ou gasta jogando
                     enquanto o bot está ligado também entra na conta.
+    Próxima venda   quanto falta para a próxima venda, e a que horas.
   Os cartões são pelas vendas no /sts:
     Última hora     as moedas dos últimos 60 minutos.
-    Hoje            as moedas desde a meia-noite.
-    Vez anterior    quanto rendeu a vez anterior que o bot ficou ligado, para comparar
-    ligado          com a de agora.
-    Desde sempre    tudo o que o bot já vendeu nesta pasta.
-    Nesse ritmo     quanto o bot rende num dia inteiro ligado, e se está rendendo mais
-                    ou menos por hora que da vez anterior.
-    Aproveitamento  quantas das vendas possíveis ele fez (o máximo é 1 a cada 2:05):
-                    cai quando você joga (o bot espera) ou quando falta Magikarp.
-  E também os ovos coletados e quanto falta para a próxima venda. Se o bot parar
-  sozinho, o painel diz o motivo em vermelho.
+    Média por       as moedas por minuto desde que ligou (aparece depois de 5 minutos).
+    minuto
+  Embaixo, os ovos coletados e o aproveitamento: quantas das vendas possíveis ele fez
+  (o máximo é 1 a cada 2:05), que cai quando você joga (o bot espera) ou quando falta
+  Magikarp. Se o bot parar sozinho, o painel diz o motivo em vermelho.
 - Um pouco antes de reiniciar, o servidor desativa o /sts ("O comando /sts está
   desativado no momento.") e depois manda todos para o spawn. O bot percebe, segue
   coletando os ovos e tenta o /sts de novo a cada 3 minutos. Depois do reinício, ele
-  volta com o /home breed e vende na hora. Enquanto isso, o painel mostra "O servidor
-  desativou o /sts" no lugar da contagem da próxima venda.
+  volta com o /home breed e vende na hora. Enquanto isso, o painel mostra "/sts
+  desativado" no lugar da contagem da próxima venda.
 - Longe das pastures, o bot não coleta: segue vendendo (mesmas regras), com Magikarps
-  das Box 1 a 3 (abrindo o PC só pelo /pc), e insiste no /home breed até voltar.
-  A opção "Seguir só vendendo se as pastures não voltarem", nas Configurações:
-  desmarcada, depois de mais de 1 hora tentando sem conseguir, o bot para e avisa;
-  marcada, ele não para: segue vendendo e tentando o /home breed a cada 2 minutos, e
-  volta a coletar quando vir as pastures. Ela começa desmarcada.
+  das Box 1 a 3 (abrindo o PC só pelo /pc; sem VIP, vende o que já está no time) e,
+  depois de cada venda, usa o /home breed, até voltar a ver as pastures. Ele não para
+  por estar longe delas.
 - Sem conseguir ver se há um menu aberto (a mira some em fundo cinza), o bot aperta
   Esc: se abrir o menu de pausa, ele sabe que não havia menu e fecha a pausa com outro
   Esc. Então é normal ver a pausa piscar de vez em quando.
 - O bot cria na pasta dele:
     vendas.csv   todas as vendas. É dele que vem a hora da última venda e o "desde
                  sempre": não apague nem edite com o bot ligado.
-    sessoes.csv  cada vez que o bot ficou ligado (para a "vez anterior").
+    sessoes.csv  cada vez que o bot ficou ligado (com o bot desligado, o painel
+                 mostra quanto rendeu a última).
     registro.txt tudo o que o painel mostrou.
     gravacao     a caixa-preta: cada tecla, clique e imagem, com a hora (eventos.txt),
                  uma foto do jogo por minuto (fotos) e, quando o bot para sozinho, uma
@@ -198,8 +195,9 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   jogo uma vez, até aparecer "Pause on lost focus: disabled".
 - "a configuração das boxes está incorreta": o bot não achou a caixa "Box 1", "Box 2"
   ou "Box 3" no PC. Confira se as 3 existem, com esses nomes, e ligue de novo.
-- "o /pc não abriu" e "o PC ... das pastures não abriu": sem VIP, coloque o PC ao
-  lado das pastures, como no item 2, com o caminho livre.
+- "o /pc não abriu" e "o PC ... das pastures não abriu": sem VIP, desligue a chave
+  VIP nas Configurações e coloque o PC ao lado das pastures, como no item 2, com o
+  caminho livre.
 - "o /sts não abriu 5 vezes seguidas": se foi perto de o servidor reiniciar, o bot não
   leu no chat que o /sts estava desativado. Confira o chat como no item 2. Se o /sts já
   tinha aberto antes nessa vez ligada, o bot não para na 5ª: entende que o servidor não
@@ -215,10 +213,9 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   (ele diz a versão do bot) para quem te passou o bot.
 - "a janela do Minecraft está pequena demais": maximize a janela.
 - "o /pc não cabe na tela": escolha uma GUI Scale menor.
-- "não vejo as 4 pastures, nem depois do /home breed (50 tentativas, mais de 1 hora)":
-  confira a home (/sethome breed de frente para as pastures). Se foi um reinício longo
-  do servidor, marque "Seguir só vendendo se as pastures não voltarem" nas
-  Configurações, e o bot não para.
+- O painel fica muito tempo em "fora das pastures", e o /home breed não as traz de
+  volta: confira a home (/sethome breed de frente para as pastures). Enquanto isso, o
+  bot segue vendendo.
 - "não consegui ler as moedas no chat": o bot mandou o /carteira e não leu a resposta.
   Confira o chat como no item 2. Sem ler a carteira, o rendimento sai pelas vendas.
 - "não achei o options.txt do jogo": o bot lê a pasta do jogo aberto, em qualquer

@@ -3,6 +3,31 @@
 As versões que vão para quem usa o bot. A v1 e a v2 foram mandadas em zip; a partir da
 v3, ficam nas [releases do GitHub](https://github.com/SamuelcCouto/botmine/releases).
 
+## v4.5 (19/12/2026)
+
+A coleta dos ovos mais firme, a chave VIP, o spawn e o painel mais enxuto.
+
+- **Coleta:** o bot passou a reconhecer os ninhos também agachado e de perto, quando a
+  palha de um ninho encosta na do vizinho, e a ver o ovo bem embaixo da mira. Nas
+  imagens gravadas, ele achou os 4 ninhos em 381 de 742 (a v4, em 182). Antes de
+  clicar, ele confere de perto se o ovo está mesmo lá (acertou nos 23 cliques
+  gravados): ninho vazio não abre mais o menu da pasture.
+- **Ovos mais rápidos:** entre as rodadas, o bot dá uma olhada nas pastures a cada 5 s.
+  Viu ovo, vai buscar na hora (antes, esperava a rodada seguinte, de 5 em 5 min). O
+  ninho que de perto estava vazio fica de fora por 1 min e meio.
+- **Chave VIP**, nas Configurações (começa ligada): com VIP, o PC abre pelo `/pc` e, se
+  ele não abrir, pelo bloco de PC ao lado das pastures. Sem VIP, o bot nem tenta o
+  `/pc`: vai direto ao PC ao lado das pastures.
+- **Spawn:** quando não vê as 4 pastures (o servidor mandou todos para o spawn), o bot
+  só vende e, depois de cada venda, usa o `/home breed` para voltar (o primeiro, na
+  hora). Ele nunca para por isso: a caixa "seguir só vendendo" saiu, porque agora é
+  sempre assim. Vendo ovos sem conseguir pegar nenhum por 20 min, ele também usa o
+  `/home breed`.
+- **Painel:** o Rendimento ficou com quanto a carteira subiu desde que ligou (com a
+  hora da última leitura ao lado), a contagem até a próxima venda em destaque e, pelas
+  vendas, a última hora e a média por minuto. As Configurações vieram antes do
+  Registro, com menos texto.
+
 ## v4 (17/12/2026)
 
 O painel novo, em abas, e o rendimento pela carteira.

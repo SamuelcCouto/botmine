@@ -394,6 +394,9 @@
     pausas somam 63 min); com ela, não para nunca;
   - de volta ("de volta: vejo as 4 pastures"), vende na hora se o /sts estava desativado
     ou sem abrir.
+  - (19/12, v4.5: a insistência e a parada depois de 1 hora saíram; agora é um /home
+    depois de cada venda, sem parar. Veja "A coleta de perto, a olhada a cada 5 s, o
+    spawn e a chave VIP".)
   - Uma tela que o Esc não fecha (o mundo carregando depois do teleporte): espera 15 s e
     tenta de novo (`fundo.TELA_PRESA`); só para ("um menu não fecha") depois de 5 min.
   - O /sts que já abriu nesta ligada e para de abrir: é o servidor que não responde.
@@ -458,3 +461,58 @@
 - O painel usa o ttk com o tema "clam" (o único que aceita todas as cores), e as cores
   de cada tema ficam em `painel.TEMAS`; a barra de título fica escura pelo
   `DwmSetWindowAttribute` (atributo 20).
+
+## A coleta de perto, a olhada a cada 5 s, o spawn e a chave VIP (18 e 19/12/2026, v4.5)
+
+- O dono notou a coleta inconsistente. Na caixa-preta, agachado e de perto de um ninho,
+  a palha dele encostava na do vizinho e virava uma mancha só, larga demais para ser
+  ninho: o bot perdia a fileira ("não consegui ficar na frente") ou achava que não havia
+  ovo. Agora (`visao._separar`) a mancha grande que não encosta na borda da imagem é
+  dividida pela palha firme (`PALHA_ESCURA`: o canal mais forte acima de 0,65 do
+  percentil 75 da mancha), se der 2 ou mais pedaços de ninho. A mancha que encosta na
+  borda (o chão cor de palha) não é dividida: dividida, dava uma fileira falsa em
+  `amostra_camera_torta.png`.
+- O texto laranja do chat (as mensagens do reinício, 10 linhas, na fonte original:
+  `teste_telas.py`) também se partia em pedaços do tamanho de ninhos e dava uma fileira
+  falsa uns 170 px abaixo da mira. Os pedaços de texto enchem no máximo 0,35 do retângulo
+  em volta deles; os de ninho, em geral de 0,5 a 0,8. Só valem os que enchem 0,4 ou mais
+  (`ENCHIMENTO`): nas imagens gravadas, isso tirou uma fileira só (016394, andando
+  agachado) e o ninho "com ovo" que a divisão via no menu de pausa (000703).
+  A altura dos pedaços não serve para isso: depende de quantas linhas o chat tem.
+- O ovo embaixo da mira: a busca do ovo tirava uma área grande em volta da mira; agora
+  tira só os braços da cruz (`_na_cruz`). O `ninho_na_mira` fica com o ninho mais perto
+  da mira (na altura dela) que tem forma de ninho.
+- Medido nas imagens gravadas (922; 742 comparáveis): os 4 ninhos em 381 (a v4, 182;
+  o código de 18/12, 243); a única perda, 000697, tinha mesmo um ninho coberto. Nos 23
+  cliques gravados, com o resultado depois (ovo coletado ou menu aberto), acerta se
+  havia ovo em 23 (a v4, 13, e o código de 18/12, 9: nos outros, não via ninho na mira
+  ou não via o ovo). No jogo, de 18/12 19:22 a 19/12 01:30, o código de 18/12 disse
+  "de perto, não tem ovo" 42 vezes com o ovo lá (ele ficava para a rodada seguinte).
+  Tempos: a imagem (PrintWindow) leva uns 48 ms, o `achar_ninhos` de 105 a 185 ms
+  (antes, de 80 a 126).
+- Antes de clicar, o bot confere de perto (`ninho_na_mira`) e não clica em ninho
+  vazio (o clique abriria o menu da pasture). O ninho vazio de perto fica de fora das
+  rodadas e das olhadas por 90 s (`VAZIO_DE_PERTO`).
+- Entre as rodadas (de 5 em 5 min), uma olhada a cada 5 s (`OLHAR`): uma imagem e o
+  `achar_ninhos`, uns 3% de um núcleo. Ovo fora dos 90 s, ou os 4 ninhos sumidos, e a
+  rodada começa na hora, se a venda não for nos próximos 20 s (`FOLGA_VENDA`). Na
+  rodada, cada ninho leva até uns 8 s (`POR_NINHO`): perto da venda, o resto fica para
+  depois dela.
+- Fora das pastures: depois de esperar 11 s pelo chat, a rodada que não vê os 4 ninhos
+  marca `fora_desde`. A partir dali o laço só vende e, depois de cada venda ou tentativa
+  no `/sts`, chama o `tentar_voltar` (o primeiro na hora; no máximo 1 `/home` a cada
+  90 s, `VOLTAR_A_CADA`, porque o `/sts` que não abre tenta de novo em segundos). Entre
+  uma coisa e outra, uma olhada a cada 5 s percebe a volta (o dono trouxe o personagem,
+  por exemplo). Nunca para por estar fora. Sem VIP, fora das pastures, não abre o PC.
+- Vendo ovo e sem pegar nenhum por 20 min (`SEM_PEGAR_SUSPEITO`), o bot usa o
+  `/home breed`: a câmera pode ter virado.
+- A chave VIP (`Bot.vip`, `preferencias.json` "vip"): desligada, o `abrir_pc` nem tenta o
+  `/pc`. Religada com o bot ligado, o `/pc` volta a ser tentado.
+- No jogo de verdade (19/12, 02:34): o v4.5 leu a carteira, vendeu, abriu o PC pelo
+  `/pc`, pegou os 4 ovos que esperavam e, nas olhadas de 5 em 5 s, pegou cada ovo novo
+  em seguida (02:35:36, 02:35:52, 02:36:10, 02:37:10). Uns 15% de um núcleo num minuto
+  com venda, PC e coleta.
+- O painel tomava o foco: o `_barra_de_titulo` chamava o `SetWindowPos` sem o
+  `SWP_NOACTIVATE`, que ativa a janela. Até o painel escondido do `teste_painel.py
+  --escondido` tirava o Minecraft da frente (o bot do dono "retomava" no meio do teste).
+  Com a flag (0x37), o teste roda sem mudar a janela da frente.

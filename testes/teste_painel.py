@@ -6,8 +6,8 @@ Abre a janela do painel por uns 20 s: liga (e confere que o bot espera antes de 
 no jogo e que o primeiro comando é o /carteira, lido e mostrado no painel), desliga no
 meio de uma "coleta", liga com você "no jogo", você sai dele, volta, escolhe
 "Instantâneo" para voltar a agir (o bot age logo que você sai, e a escolha fica
-guardada), marca "só vender" e "vender também os 100%" (valem no bot ligado), troca o
-tema e fecha. Com --escondido, roda sem mostrar a janela. As fotos da janela e o
+guardada), marca "só vender" e "vender também os 100%" e desliga e religa a chave VIP
+(valem no bot ligado), troca o tema e fecha. Com --escondido, roda sem mostrar a janela. As fotos da janela e o
 registro do teste ficam em testes\\saida. O vendas.csv só é lido, e a escolha do tempo
 vai para um arquivo do teste, não para o seu.
 """
@@ -148,12 +148,20 @@ def passo1():
 def passo2(_):
     # o primeiro comando foi o /carteira, e o painel mostra com quanto começou
     p.atualizar(de_novo=False)
-    mostrado = p.na_carteira.cget("text")
+    mostrado = f"{p.ganho.cget('text')} {p.ganho_de.cget('text')}"
+    lida = time.strftime("%H:%M", time.localtime(p.bot.carteira_em or 0))
     ok = (escritos[:1] == ["/carteira"] and p.bot.carteira_inicial == 2798178.2
-          and "2.798.178,2" in mostrado and "na carteira" in p.ganho_de.cget("text"))
+          and mostrado == f"+0 na carteira desde que ligou · lida às {lida}")
     resultados.append(ok)
     relatar(f"{'ok' if ok else 'FALHOU'}: comandos {escritos}; carteira "
-            f"{p.bot.carteira_inicial}; no painel: {mostrado!r}, {p.ganho_de.cget('text')!r}")
+            f"{p.bot.carteira_inicial}; no painel: {mostrado!r}")
+    contagem = p.contagem.cget("text")
+    ok = (contagem == "agora" or (contagem[:-3].isdigit() and contagem[-3] == ":")) and \
+        p.cartoes["minuto"][1].cget("text").startswith("aparece com")
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: a contagem da próxima venda: {contagem!r} "
+            f"{p.contagem_quando.cget('text')!r}; média por minuto: "
+            f"{p.cartoes['minuto'][1].cget('text')!r}")
     relatar("o bot está andando agachado; Desligar")
     foto("painel_2_ligado")
     pedido = time.time()
@@ -197,15 +205,27 @@ def passo4(_):
         p.bot.vendedor.desativado = time.time() - 60
         p._mostrar_ganhos(True)
         aviso = p.proxima.cget("text")
-        ok = "desativou o /sts" in aviso and "segue coletando os ovos" in aviso
+        ok = ("desativou o /sts" in aviso and "segue coletando os ovos" in aviso
+              and p.contagem.cget("text") == "/sts desativado"
+              and p.proxima.winfo_manager() == "pack")
         resultados.append(ok)
-        relatar(f"{'ok' if ok else 'FALHOU'}: com o /sts desativado: {aviso!r}")
-        p.bot.vendedor.desativado = None
+        relatar(f"{'ok' if ok else 'FALHOU'}: com o /sts desativado: "
+                f"{p.contagem.cget('text')!r}, {aviso!r}")
+        foto("painel_5_sts_desativado")
+        p.bot.fora_desde = time.time() - 60
         p._mostrar_ganhos(True)
-        ok = p.proxima.cget("text").startswith("Próxima venda")
+        aviso = p.proxima.cget("text")
+        ok = "fora das pastures: tenta vender de novo" in aviso and coletor.VOLTAR in aviso
         resultados.append(ok)
-        relatar(f"{'ok' if ok else 'FALHOU'}: de volta ao normal: {p.proxima.cget('text')!r}; "
-                "você volta para o jogo")
+        relatar(f"{'ok' if ok else 'FALHOU'}: e no spawn: {aviso!r}")
+        p.bot.vendedor.desativado = p.bot.fora_desde = None
+        p._mostrar_ganhos(True)
+        contagem = p.contagem.cget("text")
+        ok = (p.proxima.cget("text") == "" and p.proxima.winfo_manager() == ""
+              and (contagem == "agora" or contagem[-3:-2] == ":"))
+        resultados.append(ok)
+        relatar(f"{'ok' if ok else 'FALHOU'}: de volta ao normal: {contagem!r} "
+                f"{p.contagem_quando.cget('text')!r}; você volta para o jogo")
         foto("painel_5_respiro")
         jogo["motivo"] = fundo.EM_USO
         esperar_ate(lambda: "usando o Minecraft" in p.situacao.cget("text"), 10, passo5)
@@ -232,6 +252,18 @@ def passo5(_):
     resultados.append(ok)
     relatar(f"{'ok' if ok else 'FALHOU'}: só vender e vender os 100% no bot ligado: "
             f"{p.bot.so_vender}, {p.bot.vendedor.vender_100}; guardado {guardado}")
+    # a chave VIP: desligada, o bot deixa o /pc; religada, tenta o /pc de novo
+    p.bot.comando_pc, p.bot.falhas_do_comando = False, 2  # o /pc tinha falhado
+    p.chave_vip.trocar()
+    desligada = (p.bot.vip, painel._preferencias().get("vip"), p.dica_vip.cget("text"))
+    p.chave_vip.trocar()
+    ok = (desligada[:2] == (False, False) and "ao lado" in desligada[2]
+          and p.bot.vip is True and painel._preferencias().get("vip") is True
+          and p.bot.comando_pc is None and p.bot.falhas_do_comando == 0)
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: a chave VIP no bot ligado: desligada {desligada}, "
+            f"religada {p.bot.vip} (o /pc de novo: {p.bot.comando_pc}, "
+            f"{p.bot.falhas_do_comando})")
     # o tema escuro: fica guardado, e o botão passa a oferecer o claro
     p._trocar_tema()
     ok = (painel._preferencias().get("tema") == "escuro"
@@ -239,8 +271,9 @@ def passo5(_):
           and str(p.registro.cget("background")) == painel.TEMAS["escuro"]["registro"])
     resultados.append(ok)
     relatar(f"{'ok' if ok else 'FALHOU'}: tema escuro: botão {p.botao_tema.cget('text')!r}")
-    p.abas.select(2)
-    foto("painel_7_escuro_configuracoes")
+    foto("painel_7_escuro_rendimento")
+    p.abas.select(1)
+    foto("painel_8_escuro_configuracoes")
     p.abas.select(0)
     jogo["motivo"] = None
 

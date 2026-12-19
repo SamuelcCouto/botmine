@@ -36,6 +36,12 @@ O Pokémon do slot 1 do time, shiny e qualquer Pokémon cuja dica ele não consi
 Magikarp com IVs 100%, só se você marcar "Vender também os Magikarps 100%" nas
 Configurações do painel. Venda não tem volta.
 
+## Sem VIP
+
+O bot abre o PC com o `/pc`, que no servidor é do VIP. Sem VIP, desligue a chave "VIP"
+nas Configurações do painel e coloque um bloco de PC colado nas pastures, como explica o
+`LEIA-ME.txt`.
+
 ## Para quem mexe no código
 
 - Windows com Python 3.14 e Pillow (`pip install pillow`). O PyInstaller só é preciso

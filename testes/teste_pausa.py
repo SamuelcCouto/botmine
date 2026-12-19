@@ -7,12 +7,16 @@
    que volta sozinha e as telas fora do jogo param o bot com o motivo certo. Uma tela
    que o Esc não fecha (o jogo carregando) faz o bot esperar e tentar de novo; ele só
    desiste depois de 5 min.
-3. A rodada usa o /home breed quando não vê as pastures, e depois de 20 min sem ovo.
-   Depois de reiniciar, o servidor demora para o /home funcionar: o bot insiste (4
-   coisas cor de palha que se mexem não contam como as pastures) e, sem a opção de
-   seguir só vendendo, só para depois de mais de 1 hora. Com o /sts desativado pelo
-   servidor (antes de reiniciar), de volta do spawn o bot tenta vender na hora.
+3. Sem ver as pastures, a rodada marca que o bot está fora delas (4 coisas cor de palha
+   que se mexem não contam como as pastures); o /home breed vem na hora e depois de
+   cada venda, nunca em seguida. Com o /sts desativado pelo servidor (antes de
+   reiniciar), de volta do spawn o bot tenta vender na hora. Depois de 20 min sem ovo,
+   ou vendo ovo sem pegar nenhum, usa o /home. O ninho que de perto estava sem ovo fica
+   de fora um tempo.
 4. A caixa-preta grava os eventos, as imagens e a pasta da parada.
+5. O laço: o /carteira primeiro, o só vender, a olhada a cada 5 s que começa uma
+   rodada ao ver ovo, e, fora das pastures, um /home por venda até voltar (depois de
+   reiniciar, o /home demora a funcionar), sem nunca parar por isso.
 
 Rode na pasta do bot: python testes\\teste_pausa.py
 """
@@ -210,7 +214,7 @@ confere(resultado is True and jogo.estado == "jogo" and jogo.escs <= 3,
 resultado, jogo = limpar(JogoFalso("sts", COM_MIRA))
 confere(resultado is True and jogo.escs == 1, f"/sts aberto, mira à vista depois: {jogo.escs} Esc")
 resultado, jogo = limpar(JogoFalso("pausa", pausa_volta=True))
-confere(resultado == fundo.PAUSA_VOLTA, f"a pausa volta sozinha: para e explica o F3+P")
+confere(resultado == fundo.PAUSA_VOLTA, "a pausa volta sozinha: para e explica o F3+P")
 for nome in ("desconectado", "morte"):
     resultado, jogo = limpar(JogoFalso(nome))
     confere(resultado == fundo.FORA_DO_JOGO[nome] and jogo.escs == 0,
@@ -259,9 +263,9 @@ fundo._presa_desde, fundo._presa_ate = None, 0.0
 fundo.ver, fundo.tecla, fundo.time = originais
 
 
-# ----- 3. /home breed -----
+# ----- 3. fora das pastures: o /home breed -----
 
-print("3. /home breed")
+print("3. fora das pastures e o /home breed")
 
 
 def ninhos_falsos(ovos):
@@ -273,15 +277,19 @@ class MundoFalso:
 
     funciona_na: o /home só teleporta a partir dessa vez (o servidor que acabou de
     reiniciar responde "Teleportando..." e não teleporta). mexendo: no spawn, 4 coisas
-    cor de palha que não ficam paradas (gente passando, as letras do chat).
+    cor de palha que não ficam paradas (gente passando, as letras do chat). `ordem`: os
+    /home e as vendas, na ordem em que aconteceram.
     """
 
-    def __init__(self, depois_do_home, ovos=(False,) * 4, funciona_na=1, mexendo=False):
-        self.lugar, self.depois, self.ovos, self.escrito = "spawn", depois_do_home, ovos, []
+    def __init__(self, depois_do_home, ovos=(False,) * 4, funciona_na=1, mexendo=False,
+                 lugar="spawn"):
+        self.lugar, self.depois, self.ovos, self.escrito = lugar, depois_do_home, ovos, []
         self.funciona_na, self.mexendo, self.vistas = funciona_na, mexendo, 0
+        self.ordem = []
 
     def escrever(self, texto):
         self.escrito.append(texto)
+        self.ordem.append("home" if texto == coletor.VOLTAR else texto)
         if texto == coletor.VOLTAR and len(self.escrito) >= self.funciona_na:
             self.lugar = self.depois
 
@@ -295,9 +303,9 @@ class MundoFalso:
         return []
 
 
-def novo_bot(opcao=False, ultimo_ovo=None, jogou_em=0.0, ligou_em=0.0, desativado=None):
-    bot = coletor.Bot(False, vender_sem_pastures=opcao)
-    bot.esperas, bot.intervalos = [], []
+def novo_bot(ultimo_ovo=None, jogou_em=0.0, ligou_em=0.0, desativado=None):
+    bot = coletor.Bot(False)
+    bot.esperas = []
     bot.esperar = bot.esperas.append
     bot.vendedor.proxima = time.time() + 3600
     bot.vendedor.desativado = desativado  # desde quando o servidor desativou o /sts
@@ -308,99 +316,124 @@ def novo_bot(opcao=False, ultimo_ovo=None, jogou_em=0.0, ligou_em=0.0, desativad
     return bot
 
 
-def rodar(bot, mundo, quantas):
-    """As rodadas do bot nesse mundo. Depois de cada uma, anota em bot.intervalos em
-    quanto tempo viria a próxima."""
-    copias = (fundo.limpar_tela, fundo.tecla, fundo.escrever, fundo.ver, visao.achar_ninhos)
-    fundo.limpar_tela = lambda: True
-    fundo.tecla = lambda *a, **k: None
-    fundo.escrever = mundo.escrever
-    fundo.ver = lambda: COM_MIRA
-    visao.achar_ninhos = mundo.achar_ninhos
-    try:
-        motivos = []
-        for _ in range(quantas):
-            motivos.append(bot.rodada())
-            bot.intervalos.append(bot.ate_a_proxima())
-        return motivos
-    finally:
-        fundo.limpar_tela, fundo.tecla, fundo.escrever, fundo.ver, visao.achar_ninhos = copias
+class NoMundo:
+    """O jogo de mentira enquanto dura o `with`: o que o bot escreve vai para o mundo, e
+    os ninhos que ele vê são os do lugar em que o personagem está."""
+
+    def __init__(self, mundo):
+        self.mundo = mundo
+
+    def __enter__(self):
+        self.copias = (fundo.limpar_tela, fundo.tecla, fundo.escrever, fundo.ver,
+                       visao.achar_ninhos)
+        fundo.limpar_tela = lambda: True
+        fundo.tecla = lambda *a, **k: None
+        fundo.escrever = self.mundo.escrever
+        fundo.ver = lambda: COM_MIRA
+        visao.achar_ninhos = self.mundo.achar_ninhos
+        return self.mundo
+
+    def __exit__(self, *erro):
+        (fundo.limpar_tela, fundo.tecla, fundo.escrever, fundo.ver,
+         visao.achar_ninhos) = self.copias
 
 
 def rodadas(mundo, quantas, **opcoes):
     bot = novo_bot(**opcoes)
-    return bot, rodar(bot, mundo, quantas)
+    with NoMundo(mundo):
+        motivos = [bot.rodada() for _ in range(quantas)]
+    return bot, motivos
+
+
+def voltar(bot, mundo):
+    with NoMundo(mundo):
+        return bot.tentar_voltar()
 
 
 mundo = MundoFalso("pastures")
 bot, motivos = rodadas(mundo, 1)
-confere(mundo.escrito == [coletor.VOLTAR] and motivos == [None] and bot.sem_ninhos == 0,
-        f"no spawn: usa o {coletor.VOLTAR} e volta a ver as pastures ({mundo.escrito})")
+confere(mundo.escrito == [] and motivos == [None] and bot.fora_desde is not None
+        and bot.voltar_agora and bot.esperas.count(11) == 1,
+        "no spawn: a rodada espera o chat sair da frente (11 s), vê que está fora das "
+        "pastures e não usa o /home ali dentro (quem usa é o laço)")
+confere(voltar(bot, mundo) and mundo.escrito == [coletor.VOLTAR] and bot.fora_desde is None,
+        "a primeira tentativa é na hora: o /home breed traz as pastures de volta")
 confere(bot.vendedor.proxima > time.time() + 3000,
         "com o /sts funcionando, a volta do spawn não muda a hora da venda")
 mundo = MundoFalso("pastures")
 bot, motivos = rodadas(mundo, 1, desativado=time.time() - 5 * 60)
+voltar(bot, mundo)
 confere(mundo.escrito == [coletor.VOLTAR] and bot.vendedor.proxima <= time.time(),
         "o servidor desativou o /sts e mandou para o spawn (reiniciou): de volta, tenta "
         "vender na hora")
 mundo = MundoFalso("pastures")
 bot, motivos = rodadas(mundo, 3, jogou_em=time.time() - 60)
-confere(mundo.escrito == [] and motivos == [None] * 3 and bot.sem_ninhos == 0,
+confere(not voltar(bot, mundo) and mundo.escrito == [] and motivos == [None] * 3
+        and bot.fora_desde is not None,
         "você jogou há 1 min e deixou o personagem longe: não usa o /home nem para")
-mundo = MundoFalso("pastures")
-bot, motivos = rodadas(mundo, 1, jogou_em=time.time() - 6 * 60)
-confere(mundo.escrito == [coletor.VOLTAR], "você saiu do jogo há 6 min: usa o /home")
+bot.jogou_em = time.time() - 6 * 60
+confere(voltar(bot, mundo) and mundo.escrito == [coletor.VOLTAR],
+        "você saiu do jogo há 6 min: usa o /home")
 mundo = MundoFalso("pastures")
 bot, motivos = rodadas(mundo, 3, ligou_em=time.time() - 60)
+voltar(bot, mundo)
 confere(mundo.escrito == [] and motivos == [None] * 3,
         "o bot ligou há 1 min, longe das pastures: ainda não usa o /home nem para")
-mundo = MundoFalso("pastures", funciona_na=5)
-bot, motivos = rodadas(mundo, 5)
-confere(len(mundo.escrito) == 5 and motivos == [None] * 5 and bot.sem_ninhos == 0
-        and bot.intervalos == [coletor.INSISTIR] * 4 + [coletor.INTERVALO]
-        and bot.esperas.count(11) == 1,
-        f"depois de reiniciar, o /home só teleporta na 5ª vez: insiste a cada "
-        f"{coletor.INSISTIR} s (sem esperar o chat de novo) e volta a coletar "
-        f"({len(mundo.escrito)} /home, intervalos {bot.intervalos})")
 mundo = MundoFalso("spawn", mexendo=True)
 bot, motivos = rodadas(mundo, 1)
-confere(mundo.escrito == [coletor.VOLTAR] and bot.sem_ninhos == 1,
+confere(not voltar(bot, mundo) and mundo.escrito == [coletor.VOLTAR]
+        and bot.fora_desde is not None and bot.sem_ninhos == 1,
         "no spawn, 4 coisas cor de palha que se mexem (gente, letras do chat) não são as "
-        "pastures: insiste no /home")
-mundo = MundoFalso("spawn")
-bot, motivos = rodadas(mundo, coletor.DESISTIR)
-pausas = sum(bot.intervalos[:-1])
-confere(motivos[:-1] == [None] * (coletor.DESISTIR - 1) and bool(motivos[-1])
-        and coletor.VOLTAR in motivos[-1] and len(mundo.escrito) == coletor.DESISTIR
-        and pausas >= 3600,
-        f"o /home não adianta, sem a opção: insiste {coletor.DESISTIR} vezes ({pausas / 60:.0f} "
-        f"min só de pausas) e só então para ({motivos[-1]!r})")
-confere(bot.intervalos[0] == coletor.INSISTIR
-        and bot.intervalos[coletor.TENTATIVAS_SEGUIDAS] == coletor.INSISTIR_DEPOIS,
-        f"tenta a cada {coletor.INSISTIR} s nas primeiras {coletor.TENTATIVAS_SEGUIDAS} vezes e "
-        f"depois a cada {coletor.INSISTIR_DEPOIS // 60} min")
-mundo = MundoFalso("spawn")
-bot, motivos = rodadas(mundo, coletor.DESISTIR + 5, opcao=True)
-confere(motivos == [None] * (coletor.DESISTIR + 5),
-        "o /home não adianta, com a opção: nunca para (segue vendendo e tentando)")
-bot.jogou_em = time.time() - 60
-rodar(bot, mundo, 1)
-confere(bot.sem_ninhos <= 1, f"você jogou no meio: a conta das tentativas recomeça "
-        f"({bot.sem_ninhos})")
+        "pastures: segue fora delas")
+confere(not voltar(bot, mundo) and len(mundo.escrito) == 1,
+        f"sem voltar, o próximo /home só depois de {coletor.VOLTAR_A_CADA} s (o laço tenta "
+        f"depois de cada venda)")
 mundo = MundoFalso("pastures")
 bot = novo_bot()
 bot.vendedor.falhas = 6  # o /sts não respondia (o servidor reiniciando)
-rodar(bot, mundo, 1)
+with NoMundo(mundo):
+    bot.rodada()
+    bot.tentar_voltar()
 confere(bot.vendedor.proxima <= time.time(),
         "o /sts não respondia e o bot estava no spawn: de volta, tenta vender na hora")
-mundo = MundoFalso("pastures")
-mundo.lugar = "pastures"
+mundo = MundoFalso("pastures", lugar="pastures")
 bot, motivos = rodadas(mundo, 1, ultimo_ovo=time.time() - 21 * 60)
 confere(mundo.escrito == [coletor.VOLTAR], "21 min vendo pastures sem ovo: usa o /home")
-mundo = MundoFalso("pastures")
-mundo.lugar = "pastures"
+mundo = MundoFalso("pastures", lugar="pastures")
 bot, motivos = rodadas(mundo, 1, ultimo_ovo=time.time() - 5 * 60)
 confere(mundo.escrito == [], "5 min sem ovo é normal: não usa o /home")
+
+# os ovos: o ninho vazio de perto fica de fora um tempo, e ver ovo sem pegar nenhum
+mundo = MundoFalso("pastures", ovos=(False, True, False, False), lugar="pastures")
+bot = novo_bot()
+alinhados = []
+bot.alinhar = lambda i, ninhos=None: alinhados.append(i)  # None: nem viu os ninhos
+bot.vazio_de_perto[1] = time.time() - 10
+with NoMundo(mundo):
+    bot.rodada()
+    olhou = bot.ovo_novo()
+confere(alinhados == [] and not olhou,
+        "o ninho que de perto estava sem ovo há pouco fica de fora: a rodada não vai até "
+        "ele, e a olhada entre as rodadas não o conta")
+bot.vazio_de_perto[1] = time.time() - coletor.VAZIO_DE_PERTO - 1
+with NoMundo(mundo):
+    olhou = bot.ovo_novo()
+    bot.rodada()
+confere(olhou and alinhados == [1],
+        f"passados {coletor.VAZIO_DE_PERTO} s, a olhada vê o ovo e a rodada vai até ele")
+bot = novo_bot()
+bot.alinhar = lambda i, ninhos=None: alinhados.append(i)
+bot.ultimo_pego = time.time() - 21 * 60
+mundo.escrito.clear()
+alinhados.clear()
+with NoMundo(mundo):
+    bot.rodada()
+confere(mundo.escrito == [coletor.VOLTAR] and alinhados == [],
+        "vê ovo, mas não pega nenhum há 21 min (a câmera pode ter virado): usa o /home")
+with NoMundo(MundoFalso("pastures")):
+    olhou = bot.ovo_novo()
+confere(olhou, "a olhada entre as rodadas não vê os 4 ninhos: começa uma rodada, que "
+               "confere com calma")
 
 
 # ----- 4. a caixa-preta -----
@@ -432,13 +465,19 @@ confere(len(fotos) >= 1, f"fotos periódicas: {len(fotos)} em 1 s (a cada 0,2 s 
 
 # ----- 5. o laço: o /carteira primeiro, e o "só vender" -----
 
-print("5. o laço: o /carteira primeiro e o só vender")
+print("5. o laço: o /carteira primeiro, o só vender, a olhada e o spawn")
 
 
-def laco(so_vender, segundos=1.5):
-    """O laço do bot por uns segundos, com as ações de mentira: o que ele fez, em ordem."""
+def laco(so_vender, segundos=1.5, olhadas=()):
+    """O laço do bot por uns segundos, com as ações de mentira: o que ele fez, em ordem.
+    `olhadas`: o que cada olhada entre as rodadas vê (True: ovo); depois, nada."""
     bot = coletor.Bot(False, respiro=0, so_vender=so_vender)
     feito = []
+    olhadas = list(olhadas)
+
+    def olhar():
+        feito.append("olhada")
+        return olhadas.pop(0) if olhadas else False
 
     def carteira():
         feito.append("carteira")
@@ -453,6 +492,7 @@ def laco(so_vender, segundos=1.5):
     bot.vendedor.tentar = vender
     bot.vendedor.proxima = 0.0
     bot.rodada = lambda: feito.append("coleta")
+    bot.ovo_novo = olhar
     copias = (fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo)
     fundo.motivo_para_esperar = lambda: None
     fundo.pausa_ao_perder_foco = lambda: False
@@ -491,6 +531,74 @@ confere(feito[:3] == ["carteira", "venda", "coleta"],
 bot, feito = laco(True)
 confere(feito == ["carteira", "venda"] and bot.estado.startswith("só vendendo"),
         f"só vender: confere a carteira e vende, sem coletar ({feito}; {bot.estado!r})")
+olhar_a_cada = coletor.OLHAR
+coletor.OLHAR = 0.3
+try:
+    bot, feito = laco(False, segundos=3, olhadas=(False, False, True))
+finally:
+    coletor.OLHAR = olhar_a_cada
+confere(feito[:6] == ["carteira", "venda", "coleta", "olhada", "olhada", "olhada"]
+        and feito[6:7] == ["coleta"] and feito.count("coleta") == 2,
+        f"entre as rodadas, uma olhada a cada {coletor.OLHAR} s (0,3 s no teste); a que vê "
+        f"ovo começa uma rodada na hora ({feito[:8]})")
+
+
+def laco_no_spawn(mundo, segundos, venda_a_cada, voltar_a_cada):
+    """O laço com o personagem fora das pastures e o tempo acelerado: uma "venda" a cada
+    `venda_a_cada` s e no máximo um /home a cada `voltar_a_cada` s."""
+    bot = coletor.Bot(False, respiro=0)
+    bot.ligou_em = bot.jogou_em = 0.0  # ligado há muito tempo, sem você no jogo
+
+    def carteira():
+        bot.carteira_inicial = bot.carteira = 1000.0
+        bot.proxima_carteira = time.time() + 3600
+
+    def vender():
+        mundo.ordem.append("venda")
+        bot.vendedor.proxima = time.time() + venda_a_cada
+
+    bot.conferir_carteira = carteira
+    bot.vendedor.tentar = vender
+    bot.vendedor.tem_vaga = False
+    bot.vendedor.proxima = time.time() + venda_a_cada
+    esperar = bot.esperar
+    bot.esperar = lambda s: esperar(min(s, 0.01))
+    copias = (fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo,
+              coletor.VOLTAR_A_CADA, coletor.FOLGA_VOLTAR, coletor.FOLGA_VENDA)
+    fundo.motivo_para_esperar = lambda: None
+    fundo.pausa_ao_perder_foco = lambda: False
+    fundo.soltar_tudo = lambda todas=False: None
+    coletor.VOLTAR_A_CADA, coletor.FOLGA_VOLTAR, coletor.FOLGA_VENDA = voltar_a_cada, 0, 0
+    threading.Timer(segundos, bot.parar.set).start()
+    try:
+        with NoMundo(mundo):
+            bot._executar()
+    finally:
+        (fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo,
+         coletor.VOLTAR_A_CADA, coletor.FOLGA_VOLTAR, coletor.FOLGA_VENDA) = copias
+    return bot
+
+
+# depois de reiniciar, o /home só teleporta na 3ª vez: um /home na hora e um depois de
+# cada venda, até voltar
+mundo = MundoFalso("pastures", funciona_na=3)
+bot = laco_no_spawn(mundo, 6, venda_a_cada=0.8, voltar_a_cada=0.3)
+ordem = mundo.ordem
+homes = [i for i, o in enumerate(ordem) if o == "home"]
+confere(len(homes) == 3 and homes[0] == 0
+        and all(ordem[i - 1] == "venda" for i in homes[1:])
+        and bot.fora_desde is None and ordem[homes[-1] + 1:].count("venda") >= 1,
+        f"fora das pastures: o /home na hora e depois de cada venda, até voltar (na 3ª); "
+        f"de volta, segue vendendo sem /home ({ordem})")
+# o /sts que não abre tenta de novo em segundos: os /home não vêm junto
+mundo = MundoFalso("pastures", funciona_na=999)
+bot = laco_no_spawn(mundo, 4, venda_a_cada=0.05, voltar_a_cada=1.5)
+homes, vendas = mundo.ordem.count("home"), mundo.ordem.count("venda")
+confere(homes <= 4 / 1.5 + 1 and vendas >= 3 * homes and bot.motivo_parada is None
+        and bot.fora_desde is not None,
+        f"o /sts tentando de novo a cada instante: no máximo um /home a cada 1,5 s ({homes} "
+        f"/home, {vendas} tentativas de venda), e o bot nunca para por estar fora "
+        f"({bot.estado!r})")
 
 print()
 print("TUDO CERTO" if not falhas else f"{len(falhas)} FALHA(S)")

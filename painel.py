@@ -5,13 +5,15 @@ Fechar a janela também desliga o bot. Tudo o que o bot escreve fica também em
 registro.txt, nesta pasta, e a caixa-preta (gravador.py) grava tudo na pasta
 "gravacao". "Salvar gravação" guarda o que houve nos últimos minutos.
 
-Três abas: Rendimento (quanto o bot rende, pela carteira que ele lê com o /carteira),
-Registro (o que o bot escreve) e Configurações (o que o bot faz; as escolhas valem na
-hora e ficam em preferencias.json). O botão do tema troca entre o claro e o escuro.
+Três abas: Rendimento (quanto o bot rende, pela carteira que ele lê com o /carteira, e
+a contagem até a próxima venda), Configurações (o que o bot faz, e a chave VIP; as
+escolhas valem na hora e ficam em preferencias.json) e Registro (o que o bot escreve).
+O botão do tema troca entre o claro e o escuro.
 
-Pelo terminal, "--ligar" já liga o bot e "--so-vendendo" marca a caixa de seguir
-só vendendo. "--minimizado" abre o painel minimizado e, se ele tomar o foco ao
-aparecer, devolve o foco a quem o tinha: para religar sem atrapalhar quem usa o PC.
+Pelo terminal, "--ligar" já liga o bot. "--minimizado" abre o painel minimizado e, se
+ele tomar o foco ao aparecer, devolve o foco a quem o tinha: para religar sem atrapalhar
+quem usa o PC. ("--so-vendendo", das versões antigas, não faz mais nada: fora das
+pastures, o bot sempre segue vendendo.)
 """
 
 import ctypes
@@ -27,7 +29,6 @@ from ctypes import wintypes
 from pathlib import Path
 from tkinter import ttk
 
-import carteira
 import coletor
 import fundo
 import gravador
@@ -61,7 +62,7 @@ TEMAS = {
         "amarelo": "#e6b422", "vermelho": "#ef5350", "cinza": "#6b7078",
     },
 }
-MEDIA_DEPOIS = 5 * 60  # a média por hora só aparece depois disso: antes ela oscila demais
+MEDIA_DEPOIS = 5 * 60  # a média por minuto só aparece depois disso: antes ela oscila demais
 
 _trava_unica = None  # mantém o "já estou aberto" enquanto o painel existir
 
@@ -144,8 +145,9 @@ def _barra_de_titulo(raiz, escura):
         janela = int(raiz.wm_frame(), 16)
         valor = ctypes.c_int(1 if escura else 0)
         ctypes.windll.dwmapi.DwmSetWindowAttribute(janela, 20, ctypes.byref(valor), 4)
-        # redesenha a barra agora: SWP_FRAMECHANGED, sem mover nem mudar o tamanho
-        ctypes.windll.user32.SetWindowPos(janela, None, 0, 0, 0, 0, 0x0027)
+        # redesenha a barra agora: SWP_FRAMECHANGED, sem mover, sem mudar o tamanho e sem
+        # ativar a janela (SWP_NOACTIVATE: senão o painel toma o foco de quem usa o PC)
+        ctypes.windll.user32.SetWindowPos(janela, None, 0, 0, 0, 0, 0x0037)
     except (AttributeError, OSError, ValueError, tk.TclError):
         pass
 
@@ -172,36 +174,42 @@ def _moedas(valor):
     return f"{int(round(valor)):,}".replace(",", ".")
 
 
-def _curto(valor):
-    """Um valor grande, arredondado e por extenso: "288 mil", "6,9 milhões"."""
-    for limite, um, varios in ((1e9, "bilhão", "bilhões"), (1e6, "milhão", "milhões")):
-        if valor >= limite:
-            numero = f"{valor / limite:.1f}".replace(".", ",")
-            return f"{numero} {um if valor < 2 * limite else varios}"
-    if valor >= 10_000:
-        return f"{valor / 1000:.0f} mil"
-    return _moedas(valor)
-
-
-def _duracao(segundos):
-    """Quanto tempo, do jeito que se fala: "35 min", "2 h 05 min", "3 dias e 4 h"."""
-    minutos = int(segundos // 60)
-    if minutos < 60:
-        return f"{minutos} min"
-    horas, minutos = divmod(minutos, 60)
-    if horas < 24:
-        return f"{horas} h {minutos:02d} min"
-    dias, horas = divmod(horas, 24)
-    return f"{dias} {'dia' if dias == 1 else 'dias'} e {horas} h"
-
-
 def _vendas(quantas):
     return f"{quantas} {'venda' if quantas == 1 else 'vendas'}"
 
 
-def _meia_noite(agora):
-    return time.mktime(time.strptime(time.strftime("%Y-%m-%d", time.localtime(agora)),
-                                     "%Y-%m-%d"))
+class Chave(tk.Canvas):
+    """Uma chave de ligar e desligar, desenhada (a do VIP): um clique troca."""
+
+    def __init__(self, pai, variavel, comando, escala):
+        self.largura, self.altura = round(38 * escala), round(20 * escala)
+        super().__init__(pai, width=self.largura, height=self.altura, highlightthickness=0,
+                         borderwidth=0, cursor="hand2", takefocus=0)
+        self.variavel, self.comando, self.cores = variavel, comando, None
+        self.bind("<Button-1>", self.trocar)
+
+    def trocar(self, _evento=None):
+        self.variavel.set(not self.variavel.get())
+        self.desenhar()
+        self.comando()
+
+    def desenhar(self, cores=None):
+        """Desenha a chave como a variável está (com `cores`, as do tema novo)."""
+        self.cores = cores or self.cores
+        if self.cores is None:
+            return
+        c, l, a = self.cores, self.largura, self.altura
+        ligada = self.variavel.get()
+        trilho = c["verde"] if ligada else c["caixa"]
+        self.delete("all")
+        self.configure(background=c["fundo"])
+        self.create_oval(0, 0, a - 1, a - 1, fill=trilho, outline=trilho)
+        self.create_oval(l - a, 0, l - 1, a - 1, fill=trilho, outline=trilho)
+        self.create_rectangle(a / 2, 0, l - a / 2, a - 1, fill=trilho, outline=trilho)
+        margem = max(2, round(a * 0.15))
+        x = l - a + margem if ligada else margem
+        self.create_oval(x, margem, x + a - 2 * margem - 1, a - margem - 1,
+                         fill="#ffffff", outline="#ffffff")
 
 
 class Saida:
@@ -301,49 +309,54 @@ class Painel:
         abas.pack(fill="both", expand=True, padx=12, pady=(0, 12))
         self.abas = abas
         rendimento = ttk.Frame(abas, padding=(16, 14))
-        registro = ttk.Frame(abas, padding=(10, 10))
         configuracoes = ttk.Frame(abas, padding=(16, 12))
+        registro = ttk.Frame(abas, padding=(10, 10))
         abas.add(rendimento, text="Rendimento")
-        abas.add(registro, text="Registro")
         abas.add(configuracoes, text="Configurações")
+        abas.add(registro, text="Registro")
 
-        # ----- aba Rendimento: quanto o bot rende -----
+        # ----- aba Rendimento: quanto o bot rende e quando é a próxima venda -----
         linha = ttk.Frame(rendimento)
         linha.pack(fill="x")
         self.ganho = ttk.Label(linha, text="—", style="Ganho.TLabel")
         self.ganho.pack(side="left")
         self.ganho_de = ttk.Label(linha, style="Fraco.TLabel")
         self.ganho_de.pack(side="left", padx=(10, 0), pady=(14, 0))
-        self.na_carteira = ttk.Label(rendimento, justify="left")
-        self.na_carteira.pack(fill="x", pady=(2, 0))
-        self.media = ttk.Label(rendimento, justify="left", style="Fraco.TLabel")
-        self.media.pack(fill="x", pady=(2, 0))
+
+        # a próxima venda, em destaque: a contagem grande
+        proxima = ttk.Frame(rendimento, style="Cartao.TFrame", padding=(14, 10))
+        proxima.pack(fill="x", pady=(14, 0))
+        ttk.Label(proxima, text="PRÓXIMA VENDA", style="CartaoSecao.TLabel").pack(fill="x")
+        dentro = ttk.Frame(proxima, style="Dentro.TFrame")
+        dentro.pack(fill="x")
+        self.contagem = ttk.Label(dentro, text="—", style="Contagem.TLabel")
+        self.contagem.pack(side="left")
+        self.contagem_quando = ttk.Label(dentro, style="CartaoQuando.TLabel")
+        self.contagem_quando.pack(side="left", padx=(14, 0), pady=(16, 0))
+        # o aviso no lugar da contagem: o /sts desativado, ou o time sem o que vender
+        self.proxima = ttk.Label(proxima, style="CartaoTexto.TLabel", justify="left")
+        self.proxima_visivel = False
+        self.rotulos_quebrados.append((rendimento, self.proxima, 2 * 16 + 2 * 14))
+
         ttk.Label(rendimento, text="PELAS VENDAS NO /STS", style="Secao.TLabel").pack(
             fill="x", pady=(16, 4))
         cartoes = ttk.Frame(rendimento)
         cartoes.pack(fill="x")
         self.cartoes = {}
-        for coluna, (chave, titulo) in enumerate((
-                ("hora", "Última hora"), ("hoje", "Hoje"),
-                ("anterior", "Vez anterior ligado"), ("sempre", "Desde sempre"))):
+        for coluna, (chave, titulo) in enumerate((("hora", "Última hora"),
+                                                  ("minuto", "Média por minuto"))):
             cartao = ttk.Frame(cartoes, style="Cartao.TFrame", padding=(10, 8))
             cartao.grid(row=0, column=coluna, sticky="nsew", padx=(0 if coluna == 0 else 8, 0))
             cartoes.columnconfigure(coluna, weight=1, uniform="cartoes")
             ttk.Label(cartao, text=titulo, style="CartaoFraco.TLabel").pack(fill="x")
             valor = ttk.Label(cartao, text="—", style="CartaoValor.TLabel")
             valor.pack(fill="x")
-            detalhe = ttk.Label(cartao, style="CartaoFraco.TLabel", justify="left",
-                                wraplength=120)
+            detalhe = ttk.Label(cartao, style="CartaoFraco.TLabel", justify="left")
             detalhe.pack(fill="x")
-            cartao.bind("<Configure>",
-                        lambda e, d=detalhe: self._quebrar(d, e.width - 2 * 10))
             self.cartoes[chave] = (valor, detalhe)
-        self.ritmo = ttk.Label(rendimento, justify="left")
-        self.ritmo.pack(fill="x", pady=(14, 0))
-        self.proxima = ttk.Label(rendimento, justify="left", style="Forte.TLabel")
-        self.proxima.pack(fill="x", pady=(8, 0))
-        for rotulo in (self.na_carteira, self.media, self.ritmo, self.proxima):
-            self.rotulos_quebrados.append((rendimento, rotulo, 2 * 16))
+        self.ovos = ttk.Label(rendimento, justify="left", style="Fraco.TLabel")
+        self.ovos.pack(fill="x", pady=(12, 0))
+        self.rotulos_quebrados.append((rendimento, self.ovos, 2 * 16))
         rendimento.bind("<Configure>", lambda e: self._quebrar_linhas(rendimento, e.width))
 
         # ----- aba Registro: só o que o bot escreve -----
@@ -373,7 +386,7 @@ class Painel:
             ttk.Checkbutton(configuracoes, variable=variavel, text=texto, takefocus=0,
                             command=comando).pack(fill="x", pady=(4, 0))
 
-        secao("VOLTAR A AGIR DEPOIS QUE VOCÊ SAI DO MINECRAFT", primeira=True)
+        secao("VOLTAR A AGIR DEPOIS QUE VOCÊ SAI DO JOGO", primeira=True)
         escolhido = preferencias.get("retomar")
         self.retomar = tk.IntVar(
             value=escolhido if escolhido in coletor.RETOMAR else coletor.RESPIRO)
@@ -387,23 +400,23 @@ class Painel:
                 text="Instantâneo" if segundos == 0 else coletor.tempo_de_retomar(segundos))
             botao.pack(side="left", padx=(0, 6))
             self.botoes_retomar.append(botao)
-        explicar("O tempo sem você no jogo (e depois de Ligar) até o bot mexer nele.",
-                 recuo=0).pack_configure(pady=(6, 0))
 
         secao("O QUE O BOT FAZ")
+        # a chave VIP: com VIP, o PC abre pelo /pc; sem, pelo PC ao lado das pastures
+        self.vip = tk.BooleanVar(value=preferencias.get("vip") is not False)
+        vip = ttk.Frame(configuracoes)
+        vip.pack(fill="x", pady=(4, 2))
+        self.chave_vip = Chave(vip, self.vip, self._mudou_vip, escala)
+        self.chave_vip.pack(side="left")
+        rotulo = ttk.Label(vip, text="VIP", style="Forte.TLabel", cursor="hand2")
+        rotulo.pack(side="left", padx=(8, 0))
+        rotulo.bind("<Button-1>", self.chave_vip.trocar)
+        self.dica_vip = ttk.Label(vip, style="Fraco.TLabel")
+        self.dica_vip.pack(side="left", padx=(8, 0))
         self.so_vender = tk.BooleanVar(value=preferencias.get("so_vender") is True)
-        opcao(self.so_vender, "Só vender, sem coletar os ovos nas pastures",
-              self._mudou_so_vender)
-        explicar(f"Vende no /sts e traz Magikarps das Box 1 a 3 pelo /pc, onde o personagem "
-                 f"estiver: sem andar e sem o {coletor.VOLTAR}.")
-        self.sem_pastures = tk.BooleanVar(value=preferencias.get("sem_pastures") is True)
-        opcao(self.sem_pastures, "Seguir só vendendo se as pastures não voltarem",
-              self._mudou_sem_pastures)
-        explicar(f"Se em 1 hora o {coletor.VOLTAR} não trouxer as pastures de volta, o "
-                 f"bot segue vendendo das Box 1 a 3 em vez de parar.")
+        opcao(self.so_vender, "Só vender, sem coletar os ovos", self._mudou_so_vender)
         self.vender_100 = tk.BooleanVar(value=preferencias.get("vender_100") is True)
         opcao(self.vender_100, "Vender também os Magikarps 100%", self._mudou_vender_100)
-        explicar("Shiny nunca é vendido, nem o Pokémon do slot 1.")
 
         secao("PROBLEMAS")
         problemas = ttk.Frame(configuracoes)
@@ -412,18 +425,15 @@ class Painel:
                                        command=self.salvar_gravacao)
         self.botao_gravar.pack(side="left")
         rotulo = ttk.Label(problemas, style="Fraco.TLabel", justify="left",
-                           text="Guarda o que houve nos últimos minutos, para descobrir "
-                                "por que o bot parou.")
+                           text="Guarda os últimos minutos, para ver por que o bot parou.")
         rotulo.pack(side="left", padx=(10, 0), fill="x", expand=True)
         self.rotulos_quebrados.append((configuracoes, rotulo, 2 * 16 + 150))
 
         secao("ANTES DE LIGAR")
         self.lembrete = explicar(
-            "Minecraft aberto e sem minimizar (maximizado é o melhor), a pausa ao perder o "
-            "foco desligada (F3+P; o chat mostra \"Pause on lost focus: disabled\"), o "
-            "personagem de frente para as 4 pastures (menos para só vender) e, no PC, as "
-            "caixas \"Box 1\", \"Box 2\" e \"Box 3\" com esses nomes. Enquanto você estiver "
-            "no Minecraft, o bot espera.", recuo=0)
+            "Minecraft aberto e sem minimizar, com F3+P (pausa ao perder o foco desligada); "
+            "o personagem de frente para as 4 pastures; no PC, as caixas \"Box 1\", "
+            "\"Box 2\" e \"Box 3\".", recuo=0)
         configuracoes.bind("<Configure>",
                            lambda e: self._quebrar_linhas(configuracoes, e.width))
 
@@ -456,6 +466,14 @@ class Painel:
                     foreground=c["fraco"], font=("Segoe UI", 9))
         s.configure("CartaoValor.TLabel", background=c["superficie"],
                     font=("Segoe UI", 13, "bold"))
+        s.configure("Dentro.TFrame", background=c["superficie"])
+        s.configure("CartaoSecao.TLabel", background=c["superficie"], foreground=c["fraco"],
+                    font=("Segoe UI", 8, "bold"))
+        s.configure("Contagem.TLabel", background=c["superficie"],
+                    font=("Segoe UI", 30, "bold"))
+        s.configure("CartaoQuando.TLabel", background=c["superficie"],
+                    foreground=c["fraco"], font=("Segoe UI", 11))
+        s.configure("CartaoTexto.TLabel", background=c["superficie"], font=fonte)
         s.configure("TNotebook", background=c["fundo"], bordercolor=c["borda"],
                     lightcolor=c["fundo"], darkcolor=c["fundo"], borderwidth=1,
                     tabmargins=(4, 0, 4, 0))
@@ -511,6 +529,8 @@ class Painel:
         self.registro.configure(background=c["registro"], foreground=c["texto"],
                                 insertbackground=c["texto"],
                                 selectbackground=c["escolhido"], selectforeground=c["texto"])
+        self.chave_vip.desenhar(c)
+        self.dica_vip.configure(text=self._dica_vip())
         self.botao_tema.configure(text="Tema escuro" if self.tema == "claro" else "Tema claro")
         _barra_de_titulo(self.raiz, escura=self.tema == "escuro")
 
@@ -542,28 +562,38 @@ class Painel:
             return
         self.parar = threading.Event()
         self.bot = coletor.Bot(vender_de_verdade=True, parar=self.parar,
-                               vender_sem_pastures=self.sem_pastures.get(),
                                respiro=self.retomar.get(),
                                vender_100=self.vender_100.get(),
-                               so_vender=self.so_vender.get())
+                               so_vender=self.so_vender.get(),
+                               vip=self.vip.get())
         print(f"\n===== {time.strftime('%d/%m/%Y')} (carsex {lugares.VERSAO}) =====")
         escolhas = []
+        if not self.vip.get():
+            escolhas.append("sem VIP (o PC ao lado das pastures)")
         if self.so_vender.get():
             escolhas.append("só vender, sem coletar")
         if self.vender_100.get():
             escolhas.append("vender também os 100%")
-        if self.sem_pastures.get():
-            escolhas.append("seguir só vendendo se as pastures não voltarem")
         if escolhas:
             print("escolhido no painel: " + "; ".join(escolhas))
         self.linha = threading.Thread(target=self._rodar, name="bot", daemon=True)
         self.linha.start()
 
-    def _mudou_sem_pastures(self):
-        marcado = self.sem_pastures.get()
+    def _dica_vip(self):
+        return "o PC abre pelo /pc" if self.vip.get() else "o PC ao lado das pastures"
+
+    def _mudou_vip(self):
+        ligado = self.vip.get()
+        self.dica_vip.configure(text=self._dica_vip())
         if self.bot:
-            self.bot.vender_sem_pastures = marcado
-        _guardar_preferencia("sem_pastures", marcado)
+            self.bot.vip = ligado
+            if ligado:
+                # o /pc de novo, mesmo que ele tenha falhado antes nesta ligada
+                self.bot.comando_pc, self.bot.falhas_do_comando = None, 0
+        _guardar_preferencia("vip", ligado)
+        print(f"{coletor.hora()} escolhido no painel: "
+              + ("VIP (o PC abre pelo /pc)" if ligado
+                 else "sem VIP (o PC ao lado das pastures)"))
 
     def _mudou_so_vender(self):
         marcado = self.so_vender.get()
@@ -667,8 +697,8 @@ class Painel:
         self.raiz.after(250, self.atualizar)
 
     def _mostrar_ganhos(self, rodando):
-        """Quanto o bot rende: a vez ligada em destaque (pela carteira, se leu), os
-        cartões (pelas vendas) e o ritmo."""
+        """Quanto o bot rende: a vez ligada em destaque (pela carteira, se leu), a
+        contagem até a próxima venda e os cartões (pelas vendas)."""
         agora = time.time()
         if agora - self.contas_lidas_em > 2:
             try:
@@ -693,147 +723,95 @@ class Painel:
                    "carteira_inicio": b.carteira_inicial,
                    "carteira_inicio_em": b.carteira_inicial_em,
                    "carteira_fim": b.carteira, "carteira_fim_em": b.carteira_em}
-            antes = [s for s in self.sessoes if s["fim"] <= vez["inicio"] + 1]
             quando = "desde que ligou" if rodando else "da última vez ligado"
+            de_quando = quando
         elif self.sessoes:
-            vez, antes = dict(self.sessoes[-1]), self.sessoes[:-1]
+            vez = dict(self.sessoes[-1])
             vez["carteira_inicio_em"], vez["carteira_fim_em"] = vez["inicio"], vez["fim"]
-            quando = ("da última vez ligado ("
+            de_quando = "da última vez ligado"
+            quando = (de_quando + " ("
                       + time.strftime("%d/%m às %H:%M", time.localtime(vez["inicio"])) + ")")
-        por_hora = None
         if vez is None:
             self.ganho.configure(text="—", foreground=self.cor("verde"))
             self.ganho_de.configure(text="o bot ainda não ficou ligado vendendo")
-            self.na_carteira.configure(text="")
-            self.media.configure(text="")
         else:
-            ligado = max(0.0, vez["fim"] - vez["inicio"])
             if vez["carteira_inicio"] is not None and vez["carteira_fim"] is not None:
                 ganho = vez["carteira_fim"] - vez["carteira_inicio"]
-                medido = vez["carteira_fim_em"] - vez["carteira_inicio_em"]
-                de = f"na carteira {quando}"
-                inicio = carteira.texto(vez["carteira_inicio"])
-                if self.bot and vez["carteira_fim_em"] == vez["carteira_inicio_em"]:
-                    texto = f"Você começou a executar com {inicio} na carteira."
-                    if rodando:
-                        texto += (" Confiro de novo às " + time.strftime(
-                            "%H:%M", time.localtime(self.bot.proxima_carteira)) + ".")
-                else:
-                    texto = (f"Começou com {inicio} na carteira · "
-                             f"{'agora' if rodando else 'terminou com'} "
-                             f"{carteira.texto(vez['carteira_fim'])}")
-                    if self.bot:
-                        texto += " (lida às " + time.strftime(
-                            "%H:%M", time.localtime(vez["carteira_fim_em"])) + ")"
-                self.na_carteira.configure(text=texto)
+                de = (f"na carteira {quando} · lida às "
+                      + time.strftime("%H:%M", time.localtime(vez["carteira_fim_em"])))
             else:
-                ganho, medido = vez["moedas"], ligado
-                de = f"pelas vendas {quando}"
-                self.na_carteira.configure(
-                    text="Ainda sem ler a carteira (/carteira): o rendimento sai pelas vendas."
-                    if rodando else "Sem leitura da carteira nessa vez: o rendimento saiu "
-                                    "pelas vendas.")
+                ganho = vez["moedas"]
+                de = f"pelas vendas {quando} (sem ler a carteira)"
             sinal = "+" if ganho >= 0 else "−"
             self.ganho.configure(text=f"{sinal}{_moedas(abs(ganho))}",
                                  foreground=self.cor("verde" if ganho >= 0 else "vermelho"))
             self.ganho_de.configure(text=de)
-            texto = f"{_vendas(vez['vendas'])} em {_duracao(ligado)}"
-            por_hora = ganho / medido * 3600 if medido >= MEDIA_DEPOIS else None
-            if por_hora is None:
-                texto += " · a média por hora aparece com 5 min medindo"
-            else:
-                texto += (f" · média de {_moedas(por_hora)} por hora · "
-                          f"{_moedas(por_hora / 60)} por minuto")
-            self.media.configure(text=texto)
 
-        c = self.contas
-        cartoes = {
-            "hora": (c.desde(agora - 3600), ""),
-            "hoje": (c.desde(_meia_noite(agora)), ""),
-            "sempre": ((len(c.vendas), c.total),
-                       " desde " + time.strftime("%d/%m/%Y", time.localtime(c.vendas[0][0]))
-                       if c.vendas else ""),
-        }
-        for chave, ((vendas, moedas), mais) in cartoes.items():
-            valor, detalhe = self.cartoes[chave]
-            valor.configure(text=_moedas(moedas))
-            detalhe.configure(text=_vendas(vendas) + mais)
-        valor, detalhe = self.cartoes["anterior"]
-        anterior_por_hora = None
-        if vez is not None and antes:
-            anterior = antes[-1]
-            duracao = max(60.0, anterior["fim"] - anterior["inicio"])
-            if anterior["carteira_inicio"] is not None and anterior["carteira_fim"] is not None:
-                ganho_anterior = anterior["carteira_fim"] - anterior["carteira_inicio"]
-                de_onde = "na carteira · "
-            else:
-                ganho_anterior, de_onde = anterior["moedas"], ""
-            anterior_por_hora = ganho_anterior / duracao * 3600
-            valor.configure(text=("" if ganho_anterior >= 0 else "−")
-                            + _moedas(abs(ganho_anterior)))
-            detalhe.configure(text=f"{de_onde}{_vendas(anterior['vendas'])} em "
-                                   f"{_duracao(duracao)}\n{_curto(max(0, anterior_por_hora))} "
-                                   f"por hora")
-        else:
+        # pelas vendas: a última hora e a média por minuto da vez ligada
+        vendas, moedas = self.contas.desde(agora - 3600)
+        valor, detalhe = self.cartoes["hora"]
+        valor.configure(text=_moedas(moedas))
+        detalhe.configure(text=_vendas(vendas))
+        valor, detalhe = self.cartoes["minuto"]
+        ligado = 0.0 if vez is None else max(0.0, vez["fim"] - vez["inicio"])
+        if vez is None:
             valor.configure(text="—")
-            detalhe.configure(text="ainda não anotada")
-
-        linhas = []
-        if vez is not None and por_hora is not None:
-            dia = _curto(max(0, por_hora) * 24)
-            if rodando:
-                texto = f"Nesse ritmo, o bot rende uns {dia} por dia ligado"
-            else:
-                texto = f"Naquele ritmo, o bot rendia uns {dia} por dia ligado"
-            if anterior_por_hora and anterior_por_hora > 0:
-                diferenca = round(100 * (por_hora / anterior_por_hora - 1))
-                if diferenca:
-                    texto += (f" ({'+' if diferenca > 0 else '−'}{abs(diferenca)}% por hora "
-                              f"que da vez anterior)")
-                else:
-                    texto += " (o mesmo por hora que da vez anterior)"
-            linhas.append(texto + ".")
-            possiveis = max(1.0, (vez["fim"] - vez["inicio"]) / vendedor.ESPERA_VENDA)
+            detalhe.configure(text="")
+        elif ligado < MEDIA_DEPOIS:
+            valor.configure(text="—")
+            detalhe.configure(text=f"aparece com {MEDIA_DEPOIS // 60} min ligado")
+        else:
+            valor.configure(text=_moedas(vez["moedas"] / (ligado / 60)))
+            detalhe.configure(text=de_quando)
+        if vez is None:
+            self.ovos.configure(text="")
+        else:
+            possiveis = max(1.0, ligado / vendedor.ESPERA_VENDA)
             aproveitamento = min(100, round(100 * vez["vendas"] / possiveis))
-            linhas.append(f"Aproveitamento: {aproveitamento}% das vendas possíveis (o máximo é "
-                          f"1 venda a cada 2:05) · {vez['ovos']} ovos coletados")
-        elif vez is not None:
-            linhas.append(f"{vez['ovos']} ovos coletados")
-        self.ritmo.configure(text="\n".join(linhas))
+            self.ovos.configure(text=f"{vez['ovos']} ovos coletados · aproveitamento das "
+                                     f"vendas: {aproveitamento}%")
 
-        if rodando and not self.parar.is_set() and self.bot.vendedor.bloqueado:
+        # a próxima venda: a contagem, ou o aviso de por que não há uma
+        aviso, cor = "", "texto"
+        ligado_agora = rodando and not self.parar.is_set()
+        if ligado_agora and self.bot.vendedor.bloqueado:
             nao_vende = "shiny" if self.bot.vendedor.vender_100 else "100%, shiny"
-            self.proxima.configure(
-                foreground=self.cor("vermelho"),
-                text=f"O time só tem Pokémon que o bot não vende ({nao_vende} ou não "
+            contagem, quando_venda, cor = "parada", "", "vermelho"
+            aviso = (f"O time só tem Pokémon que o bot não vende ({nao_vende} ou não "
                      f"reconhecido): tire algum do time para as vendas voltarem.")
-        elif (rodando and not self.parar.is_set()
-              and self.bot.vendedor.desativado is not None):
+        elif ligado_agora and self.bot.vendedor.desativado is not None:
             desde = time.strftime("%H:%M", time.localtime(self.bot.vendedor.desativado))
             de_novo = time.strftime("%H:%M:%S", time.localtime(self.bot.proxima_venda()))
+            aviso = f"O servidor desativou o /sts às {desde} (faz isso antes de reiniciar)"
             if self.bot.so_vender:
-                enquanto = "espera"
-            elif self.bot.sem_ninhos:
-                enquanto = f"insiste no {coletor.VOLTAR}"
+                aviso += f": o bot espera e tenta vender de novo às {de_novo}."
+            elif self.bot.fora_desde is not None:
+                aviso += (f" e o bot está fora das pastures: tenta vender de novo às {de_novo} "
+                          f"e, depois, usa o {coletor.VOLTAR}.")
             else:
-                enquanto = "segue coletando os ovos"
-            self.proxima.configure(
-                foreground=self.cor("texto"),
-                text=f"O servidor desativou o /sts às {desde} (faz isso antes de reiniciar): "
-                     f"o bot {enquanto} e tenta vender de novo às {de_novo}, "
-                     f"ou logo que voltar do spawn.")
-        elif rodando and not self.parar.is_set():
-            quando = self.bot.proxima_venda()
-            falta = quando - agora
+                aviso += (f": o bot segue coletando os ovos e tenta vender de novo às "
+                          f"{de_novo}, ou logo que voltar do spawn.")
+            contagem, quando_venda, cor = "/sts desativado", f"de novo às {de_novo}", "amarelo"
+        elif ligado_agora:
+            quando_venda = self.bot.proxima_venda()
+            falta = quando_venda - agora
             if falta <= 0:
-                texto = "Próxima venda: agora."
+                contagem, quando_venda = "agora", ""
             else:
                 minutos, segundos = divmod(int(falta + 0.999), 60)
-                texto = (f"Próxima venda em {minutos}:{segundos:02d} (às "
-                         f"{time.strftime('%H:%M:%S', time.localtime(quando))}).")
-            self.proxima.configure(foreground=self.cor("texto"), text=texto)
+                contagem = f"{minutos}:{segundos:02d}"
+                quando_venda = "às " + time.strftime("%H:%M:%S", time.localtime(quando_venda))
         else:
-            self.proxima.configure(text="")
+            contagem, quando_venda, cor = "—", "aparece com o bot ligado", "fraco"
+        self.contagem.configure(text=contagem, foreground=self.cor(cor))
+        self.contagem_quando.configure(text=quando_venda)
+        self.proxima.configure(text=aviso)
+        if bool(aviso) != self.proxima_visivel:
+            self.proxima_visivel = bool(aviso)
+            if aviso:
+                self.proxima.pack(fill="x", pady=(4, 0))
+            else:
+                self.proxima.pack_forget()
 
     def _mostrar_registro(self):
         partes = []
@@ -931,8 +909,6 @@ def main():
     painel = Painel(raiz)
     if minimizado:
         _abrir_minimizado(raiz, anterior)
-    if "--so-vendendo" in sys.argv[1:]:
-        painel.sem_pastures.set(True)
     if "--ligar" in sys.argv[1:]:
         raiz.after(500, painel.ligar)
     raiz.mainloop()

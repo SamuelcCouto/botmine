@@ -300,11 +300,11 @@ class Caminho:
         return BOX[1] if self.lado in self.lados else None
 
 
-def bot_com(caminho, longe=False):
-    bot = coletor.Bot(False)
+def bot_com(caminho, longe=False, vip=True):
+    bot = coletor.Bot(False, vip=vip)
     bot.alinhar = caminho.alinhar
     bot.andar_de_lado = caminho.andar
-    bot.sem_ninhos = 1 if longe else 0  # longe: insistindo no /home breed
+    bot.fora_desde = time.time() if longe else None  # longe: fora das pastures (no spawn?)
     return bot
 
 
@@ -369,8 +369,43 @@ caminho = Caminho(False, ["da direita"])
 bot = bot_com(caminho, longe=True)
 imagem = com_caminho(caminho, bot.abrir_pc)
 confere(imagem is None and caminho.passos == [] and bot.falhas_do_comando == 0,
-        "longe das pastures (insistindo no /home breed): não anda atrás do PC, e o /pc que "
-        "não abre não conta para desistir dele (o servidor pode estar reiniciando)")
+        "fora das pastures (no spawn?): não anda atrás do PC, e o /pc que não abre não "
+        "conta para desistir dele (o servidor pode estar reiniciando)")
+
+caminho = Caminho(True, ["da direita"])
+bot = bot_com(caminho, vip=False)
+imagem = com_caminho(caminho, bot.abrir_pc)
+confere(imagem is BOX[1] and caminho.comandos == 0
+        and caminho.passos == [("ninho", 4), ("d", BLOCO)],
+        f"sem VIP: nem tenta o /pc, vai direto ao PC ao lado das pastures {caminho.passos}")
+
+
+def reabastecer_sem_vip(**como):
+    """O reabastecer sem VIP: devolve se tentou abrir o PC (o pc.reabastecer de mentira)."""
+    caminho = Caminho(True, ["da direita"])
+    bot = bot_com(caminho, vip=False, longe=como.get("longe", False))
+    bot.so_vender = como.get("so_vender", False)
+    abriu = []
+    copia = pc.reabastecer
+    pc.reabastecer = lambda abrir, **k: abriu.append(abrir()) or 0
+    try:
+        com_caminho(caminho, bot.reabastecer)
+        com_caminho(caminho, bot.reabastecer)
+    finally:
+        pc.reabastecer = copia
+    return abriu, caminho, bot
+
+
+abriu, caminho, bot = reabastecer_sem_vip(so_vender=True)
+confere(abriu == [] and caminho.comandos == 0 and caminho.passos == [] and bot.avisou_sem_pc,
+        "sem VIP e só vendendo: não abre o PC (nem /pc, nem anda até ele) e vende o que "
+        "está no time, avisando uma vez")
+abriu, caminho, bot = reabastecer_sem_vip(longe=True)
+confere(abriu == [] and caminho.comandos == 0 and caminho.passos == [],
+        "sem VIP e fora das pastures: também não abre o PC")
+abriu, caminho, bot = reabastecer_sem_vip()
+confere(len(abriu) == 2 and caminho.comandos == 0 and ("d", BLOCO) in caminho.passos,
+        "sem VIP, nas pastures: abre o PC ao lado delas a cada venda")
 
 caminho = Caminho(False, ["da direita"])
 bot = bot_com(caminho)
@@ -403,6 +438,23 @@ lanterna = Image.open(PASTA / "amostra_lanterna.png").convert("RGB")
 confere(visao.ninho_na_mira(lanterna) is None,
         "mira entre dois ninhos, sobre um chão cor de palha: nenhum ninho na mira")
 
+
+def agachado(nome):
+    """Uma imagem da caixa-preta (960x505, a metade da área do jogo), no tamanho do jogo."""
+    imagem = Image.open(AMOSTRAS / nome).convert("RGB")
+    return imagem.resize((1920, 1010)).crop((0, 0, 1920, 1009))
+
+
+# agachado, de perto, logo antes do clique: a palha dos ninhos vizinhos se emenda (a
+# visão de antes via uma mancha larga demais, sem ninho na mira) e o ovo fica embaixo da
+# mira; o que houve depois do clique diz se havia ovo
+for nome, havia in (("mira_agachado_ovo.png", True), ("mira_agachado_ovo_chat.png", True),
+                    ("mira_agachado_ovo_longe.png", True), ("mira_agachado_vazio.png", False)):
+    na_mira = visao.ninho_na_mira(agachado(nome))
+    confere(na_mira is not None and na_mira["ovo"] == havia,
+            f"agachado, de perto ({nome}): {'com' if havia else 'sem'} ovo na mira, como "
+            f"o clique mostrou ({na_mira and na_mira['ovo']})")
+
 # agachado, sem ver os 4 ninhos (a câmera virada): na 2ª rodada assim, o /home breed
 voltas = []
 
@@ -420,7 +472,7 @@ def rodada_perdida(bot):
 
 bot = coletor.Bot(False)
 tentativas = []
-bot.alinhar = lambda i: tentativas.append(i)  # devolve None: nem viu os 4 ninhos
+bot.alinhar = lambda i, ninhos=None: tentativas.append(i)  # devolve None: nem viu os 4 ninhos
 bot.voltar = lambda: voltas.append(1) or (None, [])
 bot.esperar = lambda s: None
 bot.vendedor.proxima = time.time() + 3600
@@ -480,11 +532,8 @@ try:
 finally:
     vendedor.ARQUIVO_VENDAS, vendedor.ARQUIVO_SESSOES = vendas_reais, sessoes_reais
 
-confere(painel._moedas(5061357) == "5.061.357" and painel._curto(287000) == "287 mil"
-        and painel._curto(6_900_000) == "6,9 milhões" and painel._curto(1_200_000) == "1,2 milhão",
-        "números: 5.061.357, 287 mil, 6,9 milhões, 1,2 milhão")
-confere(painel._duracao(44 * 60) == "44 min" and painel._duracao(66 * 60) == "1 h 06 min"
-        and painel._duracao(28 * 3600) == "1 dia e 4 h", "tempo: 44 min, 1 h 06 min, 1 dia e 4 h")
+confere(painel._moedas(5061357) == "5.061.357" and painel._vendas(1) == "1 venda"
+        and painel._vendas(12) == "12 vendas", "números: 5.061.357, 1 venda, 12 vendas")
 
 print()
 print("TUDO CERTO" if not falhas else f"{len(falhas)} FALHA(S)")

@@ -75,7 +75,8 @@ def acompanhar():
         relatar("FALHOU: passou de 260 s")
         p.fechar()
         return
-    if "coletando" in t and ("ovos nas pastures: [" in t or "ovos nas pastures: nenhum" in t):
+    # a primeira rodada: com ovo, desliga no meio dela (andando agachado); sem, logo depois
+    if "ovos nas pastures: [" in t or dados.get("rodadas"):
         com_ovo = "ovos nas pastures: [" in t
         raiz.after(1500 if com_ovo else 0, lambda: desligar(com_ovo))
         return
@@ -111,7 +112,21 @@ def depois():
     p.fechar()
 
 
-raiz.after(1500, lambda: (relatar("Ligar"), p.ligar(), acompanhar()))
+def ligar():
+    relatar("Ligar")
+    p.ligar()
+    rodada = p.bot.rodada
+
+    def contada():
+        try:
+            return rodada()
+        finally:
+            dados["rodadas"] = dados.get("rodadas", 0) + 1
+    p.bot.rodada = contada
+    acompanhar()
+
+
+raiz.after(1500, ligar)
 raiz.mainloop()
 relatar("REGISTRO:\n" + texto())
 relatar(f"resultado: {dados}")

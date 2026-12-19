@@ -31,6 +31,19 @@ PONTOS_DE_OVO = 4
 # distância da mira na horizontal (depois de alinhar, ele fica a 20 px dela)
 NINHO_LARGO = 300
 PERTO_DA_MIRA = 60
+# as manchas cor de palha que parecem ninho e entram na busca da fileira. Perto de uma
+# ponta, à noite, as tábuas e a lanterna também ficam cor de palha e passavam à frente
+# dos ninhos entre as 8 maiores manchas da imagem
+MANCHAS_NA_FILEIRA = 12
+# o ovo é procurado só em cima do corpo do ninho: as colunas da mancha com pelo menos
+# esta fração da coluna mais cheia. As bordas da mancha (a moldura da pasture, o PC ou o
+# bloco branco ao lado) não contam: com luz, o branco ao lado passava por ovo
+CORPO_DO_NINHO = 0.35
+# palha mais escura que esta fração da palha clara da mancha é madeira (veja _separar)
+PALHA_ESCURA = 0.65
+# um pedaço de ninho enche pelo menos isto do retângulo em volta dele; o texto laranja do
+# chat, de traços finos, se parte em pedaços do tamanho de ninhos, mas vazados (até 0,35)
+ENCHIMENTO = 0.4
 
 
 def escala_gui(largura, altura):
@@ -176,6 +189,57 @@ def _no_rodape(x, y, largura, altura):
     return abs(x - largura / 2) <= 91 * escala and y >= altura - 49 * escala
 
 
+def _juntar(marcadas, w, h, celulas=None):
+    """Os grupos de células marcadas (`marcadas[y][x]`), com vizinhos até 2 células: o
+    ovo e a mira cortam a palha em pedaços. Com `celulas`, só olha essas."""
+    visto = [[False] * w for _ in range(h)]
+    for x, y in celulas if celulas is not None else ((x, y) for y in range(h) for x in range(w)):
+        if not marcadas[y][x] or visto[y][x]:
+            continue
+        pilha, grupo = [(x, y)], []
+        visto[y][x] = True
+        while pilha:
+            cx, cy = pilha.pop()
+            grupo.append((cx, cy))
+            for nx, ny in ((cx + i, cy + j) for i in range(-2, 3) for j in range(-2, 3)):
+                if 0 <= nx < w and 0 <= ny < h and marcadas[ny][nx] and not visto[ny][nx]:
+                    visto[ny][nx] = True
+                    pilha.append((nx, ny))
+        yield grupo
+
+
+def _na_borda(celulas, w, h):
+    """True se a mancha encosta na borda da imagem: é chão, parede ou algo cortado."""
+    return any(x in (0, w - 1) or y in (0, h - 1) for x, y in celulas)
+
+
+def _separar(celulas, pixels, w, h):
+    """A mancha em pedaços, quando ela emenda ninhos vizinhos; senão, [celulas].
+
+    O teste da palha compara proporções, e a madeira escura entre duas pastures (de dia)
+    ou a moldura numa luz bem laranja (à noite) passam por ela e emendam os ninhos:
+    agachado, de perto, o ninho da mira sumia numa mancha larga demais. A palha de
+    verdade é a mais clara da mancha e bem amarela: só com ela, os ninhos se separam.
+    Uma mancha que encosta na borda da imagem fica inteira (e de fora, veja _manchas):
+    é chão ou parede, e os pedaços dela já passaram por uma fileira de ninhos. E só valem
+    os pedaços cheios (ENCHIMENTO): as linhas de texto laranja do chat também se partem.
+    """
+    if len(celulas) < 2 * MIN_CELULAS or _na_borda(celulas, w, h):
+        return [celulas]
+    claros = sorted(max(pixels[x, y]) for x, y in celulas)
+    referencia = claros[len(claros) * 3 // 4]
+    firmes = [[False] * w for _ in range(h)]
+    for x, y in celulas:
+        r, g, b = pixels[x, y]
+        firmes[y][x] = g >= 0.5 * r and max(r, g, b) >= PALHA_ESCURA * referencia
+    pedacos = [p for p in _juntar(firmes, w, h, celulas)
+               if len(p) >= MIN_CELULAS and len(p) >= ENCHIMENTO * _area(p)]
+    if (len(pedacos) >= 2 and sum(map(len, pedacos)) >= 0.4 * len(celulas)
+            and all(_formato(p)[0] <= 0.7 * _formato(celulas)[0] for p in pedacos)):
+        return pedacos
+    return [celulas]
+
+
 def _manchas(imagem):
     """As manchas de palha da imagem, da maior para a menor: (pixels, passo, mira, manchas).
 
@@ -191,26 +255,12 @@ def _manchas(imagem):
     pixels = pequena.load()
     eh_palha = [[_palha(pixels[x, y]) for x in range(w)] for y in range(h)]
 
-    visto = [[False] * w for _ in range(h)]
     manchas = []
-    for y in range(h):
-        for x in range(w):
-            if not eh_palha[y][x] or visto[y][x]:
-                continue
-            pilha, celulas = [(x, y)], []
-            visto[y][x] = True
-            while pilha:
-                cx, cy = pilha.pop()
-                celulas.append((cx, cy))
-                # vizinhos até 2 células: o ovo e a mira cortam a palha em pedaços
-                for nx, ny in ((cx + i, cy + j) for i in range(-2, 3) for j in range(-2, 3)):
-                    if 0 <= nx < w and 0 <= ny < h and eh_palha[ny][nx] and not visto[ny][nx]:
-                        visto[ny][nx] = True
-                        pilha.append((nx, ny))
-            borda = any(cx in (0, w - 1) or cy in (0, h - 1) for cx, cy in celulas)
-            if len(celulas) >= MIN_CELULAS and not borda and not _no_rodape(
-                    *(v * passo for v in _centro(celulas)), imagem.width, imagem.height):
-                manchas.append(celulas)
+    for celulas in _juntar(eh_palha, w, h):
+        for parte in _separar(celulas, pixels, w, h):
+            if len(parte) >= MIN_CELULAS and not _na_borda(parte, w, h) and not _no_rodape(
+                    *(v * passo for v in _centro(parte)), imagem.width, imagem.height):
+                manchas.append(parte)
 
     manchas.sort(key=len, reverse=True)
     mira = tuple(v // passo for v in centro_da_mira(imagem.width, imagem.height))
@@ -227,27 +277,60 @@ def _ninho(pixels, passo, mira, celulas):
     # a cor média da palha deste ninho, na luz em que ele está
     palha = [sum(pixels[x, y][cor] for x, y in celulas) / len(celulas) for cor in range(3)]
     brilho, azul = sum(palha) / 3, palha[2] / max(palha)
-    # o ovo fica em cima da palha: procura um pouco acima e dentro dela
-    # a mira (cruz clara) não conta como ovo
+    # o ovo fica em cima da palha: procura um pouco acima dela e só sobre o corpo do
+    # ninho (veja CORPO_DO_NINHO). A mira (cruz clara) não conta como ovo
+    por_coluna = {}
+    for x in xs:
+        por_coluna[x] = por_coluna.get(x, 0) + 1
+    corpo = [x for x, n in por_coluna.items() if n >= CORPO_DO_NINHO * max(por_coluna.values())]
     pontos = sum(_ovo(pixels[x, y], brilho, azul)
                  for y in range(max(0, topo - alto // 2), base + 1)
-                 for x in range(esq, dir_ + 1)
-                 if abs(x - mira_x) > 6 or abs(y - mira_y) > 6)
+                 for x in range(min(corpo), max(corpo) + 1)
+                 if not _na_cruz(x, y, mira_x, mira_y))
     return {
         "x": (sum(xs) / len(xs) + 0.5) * passo,
         "y": (sum(ys) / len(ys) + 0.5) * passo,
+        "largura": (dir_ - esq + 1) * passo,
         "ovo": pontos >= PONTOS_DE_OVO,
     }
+
+
+def _na_cruz(x, y, mira_x, mira_y):
+    """True se a célula (x, y) pode estar num braço da mira (a cruz clara, que não é ovo).
+    Só os braços: o ovo no ninho da mira fica bem atrás do centro dela."""
+    return ((abs(x - mira_x) <= 1 and abs(y - mira_y) <= 6)
+            or (abs(y - mira_y) <= 1 and abs(x - mira_x) <= 6))
 
 
 def achar_ninhos(imagem):
     """Ninhos visíveis, da esquerda para a direita: os 4 da fileira, ou [] sem ela.
 
-    Cada ninho: {"x", "y"} (centro, em pixels da área do jogo) e "ovo" (bool).
+    Cada ninho: {"x", "y"} (centro, em pixels da área do jogo), "largura" e "ovo" (bool).
     """
     pixels, passo, mira, manchas = _manchas(imagem)
-    manchas = [m for m in manchas[:8] if _parece_ninho(m, mira, imagem.height / passo)]
-    return [_ninho(pixels, passo, mira, celulas) for celulas in _fileira(manchas)]
+    manchas = [m for m in manchas if _parece_ninho(m, mira, imagem.height / passo)]
+    return [_ninho(pixels, passo, mira, celulas)
+            for celulas in _fileira(manchas[:MANCHAS_NA_FILEIRA])]
+
+
+def ninho_perto(imagem, x, janela, largura):
+    """O ninho com o centro mais perto de `x` (até `janela` pixels dele), sem precisar ver
+    os outros 3, ou None. Serve para seguir um ninho já visto na fileira enquanto o
+    personagem anda: perto de uma ponta, o painel do time ou a mão cobrem o da outra.
+
+    Só conta uma mancha do tamanho de um ninho: no máximo 1,6 vez a `largura` dele
+    (duas pastures vizinhas, emendadas pela moldura cor de palha, não passam).
+    """
+    pixels, passo, mira, manchas = _manchas(imagem)
+    melhor = None
+    for celulas in manchas:
+        if not _parece_ninho(celulas, mira, imagem.height / passo):
+            continue
+        centro = (_centro(celulas)[0] + 0.5) * passo
+        if (_formato(celulas)[0] * passo <= 1.6 * largura and abs(centro - x) <= janela
+                and (melhor is None or abs(centro - x) < abs(melhor[0] - x))):
+            melhor = (centro, celulas)
+    return None if melhor is None else _ninho(pixels, passo, mira, melhor[1])
 
 
 def ninho_na_mira(imagem):
@@ -258,22 +341,31 @@ def ninho_na_mira(imagem):
     """
     pixels, passo, mira, manchas = _manchas(imagem)
     melhor = None
-    for celulas in manchas[:8]:
+    for celulas in manchas:
         xs = [c[0] for c in celulas]
         x, y = _centro(celulas)
-        # do tamanho de um ninho (não um chão ou parede cor de palha), com o centro
-        # perto da mira, e na altura dela (a barra de itens, embaixo, fica de fora)
+        # do tamanho de um ninho (não um chão ou parede cor de palha), com o formato de
+        # um e o centro perto da mira, também na altura (agachado, o chão cor de palha
+        # logo abaixo dela já passou por ninho): o mais perto dela
+        distancia = math.hypot(x - mira[0], y - mira[1])
         if (max(xs) - min(xs) <= NINHO_LARGO / PASSO
                 and abs(x - mira[0]) <= PERTO_DA_MIRA / PASSO
-                and abs(y - mira[1]) <= imagem.height / 4 / passo
-                and (melhor is None or abs(x - mira[0]) < abs(melhor[0] - mira[0]))):
-            melhor = (x, celulas)
+                and abs(y - mira[1]) <= 1.5 * PERTO_DA_MIRA / PASSO
+                and _parece_ninho(celulas, mira, imagem.height / passo)
+                and (melhor is None or distancia < melhor[0])):
+            melhor = (distancia, celulas)
     return None if melhor is None else _ninho(pixels, passo, mira, melhor[1])
 
 
 def _centro(celulas):
     return (sum(c[0] for c in celulas) / len(celulas),
             sum(c[1] for c in celulas) / len(celulas))
+
+
+def _area(celulas):
+    """A área do retângulo em volta da mancha, em células."""
+    largura, altura = _formato(celulas)
+    return largura * altura
 
 
 def _formato(celulas):
