@@ -82,8 +82,8 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   está incorreta.
 - OS QUE FICAM: Magikarp 100% (sem a opção de vender os 100%), shiny e HA ficam no time.
   Quando o time enche deles, o bot os leva para a caixa de guardar e traz outros para
-  vender. Sem caixa de guardar, ou com ela cheia, ele avisa com um bipe e segue
-  coletando os ovos: tire algum do time à mão.
+  vender. Sem caixa de guardar, ou com ela cheia, ele avisa com uma notificação e
+  segue coletando os ovos: tire algum do time à mão.
 
 - O PC: com a chave VIP ligada nas Configurações (como começa), o bot abre o PC com
   o comando /pc, que no servidor é do VIP. Sem VIP, desligue a chave e coloque um
@@ -137,14 +137,16 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   minuto, dá para dar uma olhada rápida em outra janela e voltar sem o bot mexer no seu
   jogo; com um tempo curto, ele volta a render mais cedo, mas pode fechar um menu que
   você deixou aberto ou estar com o /sts aberto quando você voltar.
-- VENDER ENQUANTO VOCÊ JOGA: marque "/sts enquanto você joga" nas Configurações para o
-  bot seguir vendendo com você no jogo (para explorar sem esquecer o /sts a cada 2
-  minutos). Na hora da venda, ele espera você ficar 1,5 s sem apertar tecla nem
-  clicar, com nenhum menu e nenhum chat aberto, e então abre o /sts e vende. Se você
-  apertar uma tecla bem nessa hora, ele tenta de novo logo depois.
-    Com VIP: depois da venda, traz outro Magikarp pelo /pc, como sempre.
-    Sem VIP: vende os Magikarps que já estão no time. Quando eles acabam, para e
-      aguarda novos (confere de novo a cada 5 minutos).
+- VENDER ENQUANTO VOCÊ JOGA (só com VIP): marque "/sts enquanto você joga" nas
+  Configurações para o bot seguir vendendo com você no jogo (para explorar sem esquecer
+  o /sts a cada 2 minutos). Na hora da venda, ele espera você ficar 1,5 s sem apertar
+  tecla nem clicar, com nenhum menu e nenhum chat aberto, e então abre o /sts, vende e
+  traz outro Magikarp pelo /pc. Se você apertar uma tecla bem nessa hora, ele tenta de
+  novo logo depois. Sem VIP, a opção fica apagada: explorando, sem o /pc, o bot não
+  teria de onde trazer Magikarps.
+  VENDER À MÃO: quando o aviso aparecer, você pode vender você mesmo no /sts. O bot
+  percebe a sua venda, conta os 2 minutos a partir dela e traz outro Magikarp pelo /pc
+  numa pausa sua. Se você não vender, ele vende.
   SÓ MAGIKARP: os Pokémon que você pega explorando NUNCA são vendidos, nem o slot 1,
   shiny, HA ou o que o bot não conseguiu ler. Com você jogando, ele não coleta os ovos,
   não anda e não usa o /home.
@@ -153,8 +155,7 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
 - MODO EXPLORAÇÃO: o botão "Modo exploração" (Configurações, ao lado do VIP, ou no
   menu do ícone perto do relógio) liga "Só vender" e "/sts enquanto você joga" num
   clique, para você sair explorando. Clicando de novo, as duas opções voltam como
-  estavam. Sem VIP, se você sair do jogo, vale o "Só vender" sem VIP: o bot abre o PC da
-  frente e, sem ele, usa o /home pc (só depois de 5 min sem você no jogo).
+  estavam. Só com VIP.
 - PAUSAR: o botão Pausar, no alto do painel, ou Ctrl+Alt+P, de qualquer lugar (até de
   dentro do jogo), deixa o bot parado 15 minutos, sem vender nem coletar. Apertar de
   novo retoma antes.
@@ -164,8 +165,9 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
     Só vender, sem coletar os ovos: o bot só vende no /sts e traz Magikarps das caixas
       que você marcou: não anda e não usa o /home breed. Com VIP, pelo /pc, onde o
       personagem estiver. Uma notificação avisa quando os Magikarps das caixas dão para
-      menos de 30 minutos de vendas, e quando acabam. Sem VIP, deixe o personagem parado de frente para um PC, olhando para
-      ele (o painel avisa ao marcar): o bot abre esse PC. Marque ali a home "pc"
+      menos de 30 minutos de vendas, e quando acabam. Sem VIP, deixe o personagem
+      parado de frente para um PC, olhando para ele (o painel avisa ao marcar): o bot
+      abre esse PC. Marque ali a home "pc"
       (/sethome pc): se o servidor mandar todo mundo para o spawn, o bot usa o /home pc
       para voltar para a frente do PC.
     Homes: os nomes da home de frente para as pastures (breed) e da home de frente
@@ -178,6 +180,18 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
       vendidos.
     /sts enquanto você joga: desmarcada (como começa), com você no jogo o bot espera;
       marcada, ele segue vendendo (veja "VENDER ENQUANTO VOCÊ JOGA").
+    Abrir com o Windows: marcada, o carsex abre sozinho quando você entra no Windows,
+      perto do relógio e sem ligar. Quando você abre o Minecraft, a notificação "Vai
+      breedar hoje?" lembra que ele está ali: clique nela para abrir o painel.
+- NOTIFICAÇÕES: o bot avisa por notificações do Windows quando para, quando o time
+  enche dos que ficam, quando você pausa e quando desliga (com o resumo da sessão:
+  vendas, carteira e ovos). Clique na notificação para abrir o painel na aba certa.
+- REINÍCIO DO SERVIDOR: de tempos em tempos, o bot manda o /uar tempo (nunca com você
+  jogando) e mostra na aba Rendimento quando o servidor reinicia. Ele anota cada
+  reinício em reinicios.csv, para descobrir se o servidor reinicia sempre nos mesmos
+  horários.
+- LIMPEZA: ao ligar, o bot apaga as imagens da pasta "depuracao" e as paradas
+  gravadas com mais de 7 dias.
 - Se você mexer o mouse dentro do jogo, a câmera gira: deixe o personagem de frente
   para as pastures de novo antes de sair.
 - Com o jogo atrás de outra janela, passar o mouse por cima dele leva junto o cursor

@@ -14,6 +14,7 @@ registro do teste ficam em testes\\saida. O vendas.csv só é lido, e a escolha 
 vai para um arquivo do teste, não para o seu.
 """
 import ctypes
+import queue
 import sys
 import time
 import tkinter as tk
@@ -29,6 +30,12 @@ real = sys.__stdout__
 
 import captura  # noqa: E402
 import coletor  # noqa: E402
+import reinicio  # noqa: E402
+# o reinicios.csv dos testes, não o de verdade
+reinicio.ARQUIVO = Path(__file__).resolve().parent / "saida" / "reinicios_teste.csv"
+reinicio.ARQUIVO.parent.mkdir(exist_ok=True)
+# a depuração dos testes: ao ligar, o bot apaga as imagens velhas da pasta dele
+coletor.DEPURACAO = reinicio.ARQUIVO.parent / "depuracao_teste"
 import fundo  # noqa: E402
 import gravador  # noqa: E402
 import painel  # noqa: E402
@@ -265,6 +272,57 @@ def passo5(_):
     resultados.append(ok)
     relatar(f"{'ok' if ok else 'FALHOU'}: /sts enquanto você joga marcado e desmarcado no "
             f"bot ligado (marcado: {ligado}; agora {p.bot.vender_jogando})")
+    # as notificações (um ícone de mentira): o resumo ao pausar, o clique que abre a aba
+    # dela e o "Vai breedar hoje?" ao abrir o Minecraft com o painel escondido
+    class BandejaFalsa:
+        def __init__(self):
+            self.pedidos = queue.Queue()
+            self.baloes = []
+
+        def balao(self, titulo, texto, aba=None):
+            self.baloes.append((titulo, texto, aba))
+
+        def dica(self, texto):
+            pass
+
+        def fechar(self):
+            pass
+
+    falsa = BandejaFalsa()
+    p.bandeja = falsa
+    p.pausar()
+    p.pausar()
+    resumo = falsa.baloes[-1] if falsa.baloes else ("", "", None)
+    falsa.pedidos.put("abrir:registro")
+    p._extras(True)
+    aba = p.abas.index("current")
+    falsa.pedidos.put("abrir:rendimento")
+    p._extras(True)
+    janelas = fundo._janelas
+    estado = p.raiz.state
+    minecraft = []
+    fundo._janelas = lambda: minecraft
+    p.raiz.state = lambda *a: "withdrawn"
+    try:
+        lembretes = []
+        for aberto, ligado in ((False, False), (True, False), (True, False), (False, False),
+                               (True, True)):
+            minecraft[:] = [("Minecraft", 1, 1)] if aberto else []
+            p.olhar_o_jogo_em = 0.0
+            antes = len(falsa.baloes)
+            p._vigiar_o_jogo(ligado)
+            lembretes.append(len(falsa.baloes) - antes)
+    finally:
+        fundo._janelas = janelas
+        p.raiz.state = estado
+        p.bandeja = None
+    ok = (resumo[0].startswith("Pausado até") and "venda(s)" in resumo[1]
+          and "volto a" in resumo[1] and resumo[2] == "rendimento" and aba == 2
+          and lembretes == [0, 1, 0, 0, 0] and falsa.baloes[-1][0] == "Vai breedar hoje?")
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: ao pausar, a notificação com o resumo e o que o "
+            f"bot faz depois ({resumo[1]!r}); clicada, abre a aba dela ({aba}); 'Vai breedar "
+            f"hoje?' uma vez ao abrir o Minecraft, com o bot desligado ({lembretes})")
     # o botão Pausar: pausa 15 min e vira Retomar; de novo, retoma
     p.pausar()
     pausado = (p.bot.pausado() and p.botao_pausar.cget("text") == "Retomar"

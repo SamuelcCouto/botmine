@@ -28,6 +28,12 @@ sys.path.insert(0, str(PASTA))
 from PIL import Image  # noqa: E402
 
 import coletor  # noqa: E402
+import reinicio  # noqa: E402
+# o reinicios.csv dos testes, não o de verdade
+reinicio.ARQUIVO = Path(__file__).resolve().parent / "saida" / "reinicios_teste.csv"
+reinicio.ARQUIVO.parent.mkdir(exist_ok=True)
+# a depuração dos testes: ao ligar, o bot apaga as imagens velhas da pasta dele
+coletor.DEPURACAO = reinicio.ARQUIVO.parent / "depuracao_teste"
 import fundo  # noqa: E402
 import gravador  # noqa: E402
 import painel  # noqa: E402
@@ -421,6 +427,76 @@ confere(guardar_com(falso) == 0 and falso.time == {1, 2, 3} and falso.segurado i
         "a caixa não aceita o Magikarp: devolve ao time e para")
 falso = GuardarFalso([1, 2, 3], livres=range(30), nao_pega=True)
 confere(guardar_com(falso) == 0 and falso.time == {1, 2, 3}, "o Magikarp não fica no cursor: para")
+
+
+# trazer: da caixa para o time, clicando no Magikarp (fica no cursor) e no slot vazio do
+# time; sem shift, que o jogo em foco solta sozinho (o /pc jogando, em 20/12/2026)
+class TrazerFalso(GuardarFalso):
+    def __init__(self, time_, ocupados, nao_solta=False):
+        super().__init__(time_, livres=[])
+        self.ocupados = set(ocupados)  # espaços da caixa com Magikarp
+        self.nao_solta = nao_solta
+        self.teclas = []
+
+    def clicar(self, x, y):
+        if (x, y) in self.posicoes_caixa:
+            i = self.posicoes_caixa[(x, y)]
+            if self.segurado is None and i in self.ocupados:
+                self.ocupados.discard(i)
+                self.segurado = ("caixa", i)
+            elif self.segurado is not None and i not in self.ocupados:
+                self.ocupados.add(i)  # devolvido à caixa
+                self.segurado = None
+        elif (x, y) in self.posicoes_time:
+            slot = self.posicoes_time[(x, y)]
+            assert slot not in self.time, f"soltou num slot ocupado do time: {slot}"
+            if self.segurado is not None and not self.nao_solta:
+                self.time.add(slot)
+                self.segurado = None
+        else:
+            raise AssertionError(f"clique fora do time e da caixa: {(x, y)}")
+
+    def texto(self, imagem, nome):
+        if nome == "release":
+            return self.segurado is not None
+        if nome == "magikarp":
+            return self.posicoes_caixa.get(self.mouse) in self.ocupados
+        return True
+
+
+def trazer_com(falso):
+    salvos = {nome: getattr(pc, nome) for nome in ("_ver", "vagas_no_time", "ocupado",
+                                                    "shiny", "_texto")}
+    salvos_fundo = (fundo.mover, fundo.clicar_esquerdo, fundo.ver, fundo.tamanho,
+                    fundo.apertar, fundo.soltar)
+    pc._ver = lambda: BOX[1]
+    pc.vagas_no_time = lambda imagem: [s for s in range(2, 7) if s not in falso.time]
+    pc.ocupado = lambda imagem, i: i in falso.ocupados
+    pc.shiny = lambda imagem, i: False
+    pc._texto = falso.texto
+    fundo.mover = lambda x, y: setattr(falso, "mouse", (x, y))
+    fundo.clicar_esquerdo = falso.clicar
+    fundo.ver = lambda: BOX[1]
+    fundo.tamanho = lambda: (1920, 1009)
+    fundo.apertar = fundo.soltar = lambda tecla: falso.teclas.append(tecla)
+    pc.time = SEM_ESPERA
+    try:
+        return pc._trazer()
+    finally:
+        for nome, valor in salvos.items():
+            setattr(pc, nome, valor)
+        (fundo.mover, fundo.clicar_esquerdo, fundo.ver, fundo.tamanho, fundo.apertar,
+         fundo.soltar) = salvos_fundo
+        pc.time = originais[(pc, "time")]
+
+
+falso = TrazerFalso([1, 3, 5], ocupados=[0, 1, 2, 7])
+confere(trazer_com(falso) == (3, True) and falso.time == {1, 2, 3, 4, 5, 6}
+        and falso.ocupados == {7} and falso.segurado is None and not falso.teclas,
+        "traz 3 Magikarps para os slots vazios (2, 4 e 6) clicando e soltando, sem shift")
+falso = TrazerFalso([1, 3, 4, 5, 6], ocupados=[4], nao_solta=True)
+confere(trazer_com(falso) == (0, False) and falso.ocupados == {4} and falso.segurado is None,
+        "o time não aceita: devolve o Magikarp ao mesmo espaço da caixa e para")
 VAZIOS = [i for i in range(30) if pc.livre(Image.open(AMOSTRAS / "pc_caixa_nomeada_time_cheio.png")
                                            .convert("RGB"), i)]
 confere(VAZIOS == [0, 1, 12, 13, 14, 20, 21, 22, 23, 29],
@@ -683,7 +759,7 @@ print("3b. o time cheio dos que ficam")
 bipes = []  # as notificações do Windows (eram bipes até a v5.2)
 
 
-def notificar(titulo, texto):
+def notificar(titulo, texto, aba=None):
     bipes.append(titulo)
 
 
@@ -719,7 +795,7 @@ finally:
 # só vendendo: avisa uma vez quando os Magikarps das caixas dão para menos de 30 min; de
 # novo só depois de as caixas serem enchidas. Coletando os ovos, nunca
 avisos = []
-bot = coletor.Bot(False, so_vender=True, notificar=lambda t, x: avisos.append(x))
+bot = coletor.Bot(False, so_vender=True, notificar=lambda t, x, aba=None: avisos.append(x))
 pc.estoque.clear()
 pc.estoque.update({1: 0, 2: 9})
 bot.conferir_estoque()  # a Box 3 ainda não contada: nada
@@ -730,7 +806,7 @@ pc.estoque[3] = 30
 bot.conferir_estoque()  # enchida
 pc.estoque.update({2: 0, 3: 0})
 bot.conferir_estoque()
-coletando = coletor.Bot(False, notificar=lambda t, x: avisos.append("coletando"))
+coletando = coletor.Bot(False, notificar=lambda t, x, aba=None: avisos.append("coletando"))
 coletando.conferir_estoque()
 pc.estoque.clear()
 confere(len(avisos) == 2 and "uns 9" in avisos[0] and "Acabaram" in avisos[1],

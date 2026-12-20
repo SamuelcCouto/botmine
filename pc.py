@@ -17,8 +17,11 @@ O PC abre pelo /pc (que pode precisar de VIP no servidor) ou, quando ele não
 funciona, pelo bloco de PC ao lado das pastures: o coletor.py anda até ele e clica
 com o botão direito, que abre a mesma tela.
 
-Shift + clique esquerdo num Pokémon da caixa manda ele para um slot vazio do
-time. Shiny fica na caixa (o ícone dele é dourado). O PC não mostra os IVs nem o HA: um
+Para trazer um Pokémon da caixa para o time, o bot clica nele (ele fica "segurado" no
+cursor) e num slot vazio do time. Até a v5.3 era shift + clique, mas com o Minecraft em
+foco (você jogando) o jogo solta sozinho o shift falso, porque o shift de verdade não
+está apertado (a GLFW confere o teclado de verdade a cada quadro), e o shift+clique
+virava um clique comum. Shiny fica na caixa (o ícone dele é dourado). O PC não mostra os IVs nem o HA: um
 Magikarp 100% ou HA que vier para o time fica nele, porque o /sts não o vende (a não ser
 os 100%, com a opção do painel de vender também os 100%). Com o time cheio deles, o bot
 os leva para a caixa de guardar: clica no Pokémon do time (ele fica "segurado" no
@@ -675,21 +678,24 @@ def _trazer():
         time.sleep(0.5)
         if not _texto(fundo.ver().convert("RGB"), "magikarp"):
             continue  # outro Pokémon: fica na caixa
-        fundo.apertar("shift")
-        time.sleep(0.15)
-        fundo.clicar_esquerdo(x, y)
-        time.sleep(0.15)
-        fundo.soltar("shift")
-        time.sleep(1.0)
+        vaga = min(vagas)
+        fundo.clicar_esquerdo(x, y)  # pega: fica "segurado" no cursor
+        time.sleep(0.8)
+        imagem = _ver()
+        if not _texto(imagem, "release"):
+            print("  o Magikarp não ficou no cursor: fica na caixa")
+            return trazidos, False
+        fundo.clicar_esquerdo(*no_pc(TIME[vaga], imagem))  # solta no slot vazio do time
+        time.sleep(0.8)
         imagem = _ver()
         if _texto(imagem, "release"):
-            # o Pokémon ficou "segurado" no cursor: devolve para o mesmo espaço
+            # ainda no cursor: devolve para o mesmo espaço da caixa
             fundo.clicar_esquerdo(x, y)
             time.sleep(0.8)
             print("  o Magikarp não foi para o time; devolvido à caixa")
             return trazidos, False
-        if ocupado(imagem, indice):
-            print("  o shift+clique não moveu o Magikarp")
+        if ocupado(imagem, indice) or vaga in vagas_no_time(imagem):
+            print("  o Magikarp não foi para o time")
             return trazidos, False
         trazidos += 1
         vagas = vagas_no_time(imagem)

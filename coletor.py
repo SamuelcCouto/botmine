@@ -66,6 +66,7 @@ import fundo
 import gravador
 import lugares
 import pc
+import reinicio
 import tela
 import visao
 import vendedor
@@ -211,7 +212,7 @@ class Bot:
         self.caixas = caixas or pc.Caixas()
         # uma notificação do Windows (título, texto), que o painel mostra saindo do ícone
         # perto do relógio; no lugar dos bipes, que o dono pediu para tirar (v5.3)
-        self.notificar = notificar or (lambda titulo, texto: None)
+        self.notificar = notificar or (lambda titulo, texto, aba=None: None)
         self.avisou_acabando = False  # já avisou que os Magikarps das caixas estão acabando
         # o /sts enquanto você joga (o painel muda): vende com você no jogo
         self.vender_jogando = vender_jogando
@@ -220,6 +221,11 @@ class Bot:
         self.falhas_com_voce = 0  # vezes seguidas em que o /sts não abriu com você jogando
         self.aguardando_magikarps = False  # já avisou que acabaram os Magikarps
         self.sem_dica = 0  # idas seguidas ao /sts, com você jogando, sem reconhecer ninguém
+        self.vendas_suas = 0  # vendas que você fez à mão no /sts, percebidas pelo bot
+        self.trazer_na_pausa = False  # com VIP: trazer pelo /pc o Magikarp da sua venda
+        # a venda que você faz à mão no /sts: quando o bot viu a confirmação aberta (sem
+        # ter sido ele a abrir), para perceber quando ela fecha
+        self.confirmacao_sua = None
         # o aviso na tela com você jogando: (título, detalhe), ou None; o painel mostra
         self.aviso = None
         self.pausado_ate = 0.0  # o botão Pausar: até quando o bot fica parado
@@ -245,6 +251,11 @@ class Bot:
         self.carteira_inicial = self.carteira_inicial_em = None
         self.carteira = self.carteira_em = None
         self.proxima_carteira = 0.0  # a primeira é o primeiro comando da ligada
+        # o /uar tempo: quando o servidor reinicia (reinicio.py). A primeira leitura logo
+        # depois do /carteira
+        self.proxima_uar = 0.0
+        self.falhas_uar = 0
+        self.reinicio_em = reinicio.proximo_previsto()  # a hora do próximo, ou None
         self.falhas_carteira = 0
         self.sem_magikarps = False  # já avisou que as caixas acabaram
         self.ultimo_ovo = time.time()  # a última vez que viu ovo nas pastures
@@ -293,6 +304,32 @@ class Bot:
     def proxima_venda(self):
         """Hora prevista da próxima venda."""
         return max(self.vendedor.liberada(), self.vendedor.proxima)
+
+    def resumo_curto(self):
+        """A sessão em uma frase, para a notificação ao pausar e ao desligar."""
+        v = self.vendedor
+        partes = [f"{v.quantidade} venda(s)"]
+        if self.carteira_inicial is not None and self.carteira is not None:
+            ganho = self.carteira - self.carteira_inicial
+            partes.append(f"carteira {'+' if ganho >= 0 else '−'}{carteira.texto(abs(ganho))}")
+        elif v.total:
+            partes.append(f"+{carteira.texto(v.total)} nas vendas")
+        if not self.so_vender or self.ovos:
+            partes.append(f"{self.ovos} ovo(s)")
+        if self.vendas_suas:
+            partes.append(f"{self.vendas_suas} venda(s) sua(s) à mão")
+        return (f"Ligado há {reinicio.duracao(time.time() - v.inicio)}: "
+                + ", ".join(partes) + ".")
+
+    def plano(self, a_partir=None):
+        """O que o bot faz depois de `a_partir` (o fim da pausa), em uma frase."""
+        a_partir = a_partir or time.time()
+        fazer = "vender no /sts" if self.so_vender else "coletar os ovos e vender no /sts"
+        if self.vender_jogando and self.vip:
+            fazer += " (também com você jogando)"
+        venda = max(a_partir, self.proxima_venda())
+        return (f"Às {time.strftime('%H:%M', time.localtime(a_partir))} volto a {fazer}; "
+                f"a próxima venda às {time.strftime('%H:%M', time.localtime(venda))}.")
 
     def alinhar(self, indice, ninhos=None):
         """Anda de lado, agachado, até a mira ficar no ninho `indice` (0 a 3).
@@ -588,6 +625,7 @@ class Bot:
         self.fora_desde = time.time()
         self.voltar_agora = True
         gravador.evento(f"fora das pastures: vejo {vistos} ninhos")
+        self.notar_reinicio("spawn")
         print(f"  não vejo as 4 pastures (vejo {vistos}): estou fora delas (no spawn?). Até "
               f"voltar, só vendo e, depois de cada venda, uso o {self.voltar_cmd}")
         if self.jogou_ha_pouco():
@@ -661,6 +699,52 @@ class Bot:
                   f"({'+' if ganho >= 0 else '−'}{carteira.texto(abs(ganho))} desde que "
                   f"ligou)")
 
+    def conferir_reinicio(self):
+        """Manda o /uar tempo e anota quando o servidor reinicia (veja reinicio.py). Mais
+        vezes perto do reinício; passado ele, de novo uns minutos depois."""
+        print(hora(), f"conferindo o reinício do servidor ({reinicio.COMANDO})")
+        lido = reinicio.consultar(self.esperar)
+        agora = time.time()
+        if lido is None:
+            self.falhas_uar += 1
+            gravador.evento("sem ler a resposta do /uar tempo")
+            if self.falhas_uar >= reinicio.FALHAS_SEGUIDAS:
+                espera = reinicio.CADA
+                if self.falhas_uar == reinicio.FALHAS_SEGUIDAS:
+                    print(f"  não consegui ler o /uar tempo {self.falhas_uar} vezes seguidas: "
+                          f"tento a cada {espera // 60} min")
+            else:
+                espera = reinicio.DE_NOVO
+                print(f"  não consegui ler a resposta no chat; tento de novo em {espera // 60} min")
+            self.proxima_uar = agora + espera
+            return
+        self.falhas_uar = 0
+        falta, desde = lido
+        self.reinicio_em = agora + falta
+        reinicio.anotar("uar", self.reinicio_em, agora - desde if desde is not None else None,
+                        agora)
+        print(f"  o servidor reinicia às "
+              f"{time.strftime('%H:%M', time.localtime(self.reinicio_em))} (em "
+              f"{reinicio.duracao(falta)})"
+              + (f"; o último foi às {time.strftime('%H:%M', time.localtime(agora - desde))}"
+                 if desde is not None else ""))
+        if falta <= reinicio.PERTO:
+            print("  perto do reinício: o servidor costuma desativar o /sts e mandar todos "
+                  "para o spawn; sigo coletando, e volto pelo /home depois")
+            self.proxima_uar = agora + min(reinicio.CADA_PERTO, falta + reinicio.DEPOIS)
+        else:
+            # longe: a cada 30 min, e uma leitura quando faltarem PERTO
+            self.proxima_uar = agora + min(reinicio.CADA, falta - reinicio.PERTO + 30)
+
+    def notar_reinicio(self, evento):
+        """Anota em reinicios.csv algo que acontece em volta do reinício ("sts
+        desativado", "spawn"), com quanto faltava pela última leitura do /uar tempo."""
+        reinicio.anotar(evento, self.reinicio_em)
+        if self.reinicio_em:
+            falta = self.reinicio_em - time.time()
+            gravador.evento(f"{evento}: {'faltam' if falta >= 0 else 'passaram'} "
+                            f"{reinicio.duracao(abs(falta))} do reinício previsto")
+
     def reabastecer(self, guardar=()):
         """Traz Magikarps das caixas ativas do PC para o time; antes, leva os slots
         `guardar` (os que ficam) para a caixa de guardar."""
@@ -724,7 +808,7 @@ class Bot:
         else:
             texto = f"Acabaram os Magikarps das caixas {self.caixas.descricao()}."
         print(f"  AVISO: os Magikarps estão acabando. {texto}")
-        self.notificar("Os Magikarps estão acabando", texto)
+        self.notificar("Os Magikarps estão acabando", texto, "rendimento")
 
     def time_cheio(self):
         """O time só tem Pokémon que o bot não vende: leva os Magikarps que ficam (100%,
@@ -751,7 +835,7 @@ class Bot:
                   f"em {GUARDAR_DE_NOVO // 60} min; enquanto isso, sigo coletando os ovos.")
             self.notificar("O time está cheio dos que ficam",
                            f"Não consegui levá-los para a {caixa} (cheia?). Tire algum do "
-                           "time.")
+                           "time.", "registro")
             return
         if self.avisou_time_cheio:
             return
@@ -763,7 +847,8 @@ class Bot:
               + "; enquanto isso, sigo coletando os ovos.")
         self.notificar("O time só tem Pokémon que não vendo",
                        "Tire algum do time" if self.caixas.guardar else
-                       "Escolha uma caixa de guardar em Nomear boxes, ou tire algum do time.")
+                       "Escolha uma caixa de guardar em Nomear boxes, ou tire algum do time.",
+                       "registro" if self.caixas.guardar else "configuracoes")
 
     def abrir_pc(self):
         """Abre o PC. Com VIP: pelo /pc e, se ele não abrir, pelo PC ao lado das
@@ -978,7 +1063,10 @@ class Bot:
         tenta voltar. Devolve o motivo se o bot precisar parar."""
         self.estado = "vendendo no /sts"
         print(hora(), "abrindo o /sts")
+        desativado = self.vendedor.desativado
         motivo = self.vendedor.tentar()
+        if desativado is None and self.vendedor.desativado is not None:
+            self.notar_reinicio("sts desativado")
         if self.vendedor.vendeu:
             # há Magikarps de novo: com você jogando, o /sts volta a cada 2:05
             self.aguardando_magikarps = False
@@ -1001,10 +1089,14 @@ class Bot:
         não digita no meio das suas teclas nem num chat que você está escrevendo.
 
         Vende só Magikarp, pelas mesmas regras de sempre (regras.py): os outros Pokémon do
-        time, os da sua exploração, nunca. Com VIP, traz outros Magikarps pelo /pc (e
-        guarda os que ficam na caixa de guardar); sem VIP, vende os que estão no time e,
-        quando acabam, aguarda: confere de novo a cada SEM_MAGIKARP_JOGANDO. Devolve o
-        motivo se o bot precisar parar."""
+        time, os da sua exploração, nunca. Traz outros Magikarps pelo /pc (e guarda os que
+        ficam na caixa de guardar). Só com VIP: sem o /pc, explorando, o bot não teria de
+        onde trazer Magikarps (pedido do dono, v5.4). O aviso na tela serve também para
+        você vender à mão: o bot percebe (vigiar_venda_sua) e segue. Devolve o motivo se o
+        bot precisar parar."""
+        if not self.vip:
+            self.aviso = None
+            return None
         v = self.vendedor
         agora = time.time()
         alvo = max(self.proxima_com_voce, v.proxima, v.liberada())
@@ -1012,8 +1104,10 @@ class Bot:
             # o aviso na tela, uns segundos antes: dá tempo de você soltar as teclas
             falta = alvo - agora
             self.aviso = (f"/sts em {math.ceil(falta)} s", SOLTE) if falta <= AVISO_ANTES else None
-            return None
-        self.aviso = ("Hora do /sts", PARE)
+            if not self.trazer_na_pausa:
+                return None
+        else:
+            self.aviso = ("Hora do /sts", PARE)
         if fundo.parado_ha() < PAUSA_SUA:
             return None
         with fundo.mesmo_com_voce():
@@ -1027,6 +1121,8 @@ class Bot:
             # Pokémon sumiria (foi o que aconteceu no primeiro teste, em 20/12/2026)
             self.aviso = None
             try:
+                if agora < alvo:
+                    return self._trazer_com_voce()
                 return self._vender_com_voce()
             except (fundo.Indisponivel, fundo.Desligado):
                 self._fechar_o_que_abri()
@@ -1035,12 +1131,26 @@ class Bot:
                 self.com_voce = False
                 self.aviso = None
 
+    def _trazer_com_voce(self):
+        """Depois de uma venda sua à mão: traz outro Magikarp pelo /pc, numa pausa sua."""
+        self.trazer_na_pausa = False
+        self.estado = f"trazendo Magikarps das caixas {self.caixas.descricao()} (/pc)"
+        print(hora(), "trazendo pelo /pc o Magikarp da sua venda")
+        self.reabastecer()
+        return None
+
     def _vender_com_voce(self):
         v = self.vendedor
         self.estado = "vendendo no /sts enquanto você joga"
         print(hora(), "abrindo o /sts enquanto você joga")
-        falhas = v.falhas
+        falhas, recusas = v.falhas, v.nao_confirmadas
         motivo = v.tentar()
+        if v.nao_confirmadas > recusas:
+            # com você jogando, a recusa quase sempre é uma venda sua à mão há pouco (que
+            # o bot não chegou a ver): não conta para parar, e a próxima é em 2:05
+            v.nao_confirmadas = recusas
+            print("  (com você jogando: provavelmente você vendeu à mão há pouco; não "
+                  "conto como recusa)")
         if v.falhas > falhas:
             # o /sts não abriu (uma tecla sua no meio, por exemplo): não conta para parar
             v.falhas = falhas
@@ -1055,10 +1165,11 @@ class Bot:
             return motivo
         self.falhas_com_voce = 0
         trazidos = None
-        if self.vip and v.tem_vaga:
+        if v.tem_vaga:
+            self.trazer_na_pausa = False
             self.estado = f"trazendo Magikarps das caixas {self.caixas.descricao()} (/pc)"
             trazidos = self.reabastecer()
-        elif self.vip and v.bloqueado:
+        elif v.bloqueado:
             self.time_cheio()
         if v.vendeu or trazidos:
             self.aguardando_magikarps = False
@@ -1076,10 +1187,8 @@ class Bot:
         self.proxima_com_voce = time.time() + SEM_MAGIKARP_JOGANDO
         if not self.aguardando_magikarps:
             self.aguardando_magikarps = True
-            print("  não há Magikarp para vender no time" + (
-                "" if self.vip else " (sem VIP, não trago do PC com você jogando)")
-                + f": aguardo novos Magikarps e confiro de novo a cada "
-                  f"{SEM_MAGIKARP_JOGANDO // 60} min")
+            print("  não há Magikarp para vender no time nem nas caixas: aguardo novos "
+                  f"Magikarps e confiro de novo a cada {SEM_MAGIKARP_JOGANDO // 60} min")
         return None
 
     def _fechar_o_que_abri(self):
@@ -1098,8 +1207,10 @@ class Bot:
     def pausar(self, segundos=PAUSA):
         self.pausado_ate = time.time() + segundos
         self.aviso = None
-        print(f"{hora()} pausado por você até "
-              f"{time.strftime('%H:%M', time.localtime(self.pausado_ate))}")
+        ate = time.strftime('%H:%M', time.localtime(self.pausado_ate))
+        print(f"{hora()} pausado por você até {ate}")
+        self.notificar(f"Pausado até {ate}",
+                       self.resumo_curto() + " " + self.plano(self.pausado_ate), "rendimento")
 
     def retomar(self):
         if self.pausado():
@@ -1233,11 +1344,40 @@ class Bot:
             self.voltar_do_pc()
         self.boxes_conferidas = True
 
+    def vigiar_venda_sua(self, imagem):
+        """Com você jogando: percebe a venda que você faz à mão no /sts (o aviso na tela é
+        para isso: você vende, ou o bot vende por você). A confirmação aberta sem o bot e
+        depois fechada conta como venda sua: o bot segue o ritmo dela (a próxima 2:05
+        depois) e, com VIP, traz outro Magikarp pelo /pc na próxima pausa sua."""
+        if imagem is None:
+            return
+        if vendedor.confirmacao_aberta(imagem):
+            self.confirmacao_sua = time.time()
+            return
+        if self.confirmacao_sua is None:
+            return
+        quando, self.confirmacao_sua = self.confirmacao_sua, None
+        v = self.vendedor
+        if time.time() - quando > 10 or quando < v.ultima_venda + 60:
+            return  # vista há muito tempo, ou logo depois de uma venda: não foi venda
+        v.ultima_venda = quando
+        v.proxima = v.liberada() - vendedor.ANTECEDENCIA
+        v.nao_confirmadas = 0
+        v.tem_vaga = True
+        self.vendas_suas += 1
+        self.proxima_com_voce = 0.0
+        self.trazer_na_pausa = self.vip
+        self.aviso = None
+        print(f"{hora()} você vendeu à mão no /sts (vi a confirmação): sigo o ritmo, a "
+              f"próxima às {time.strftime('%H:%M:%S', time.localtime(v.liberada()))}"
+              + ("; trago outro Magikarp pelo /pc numa pausa sua" if self.vip else ""))
+
     def jogando(self):
         """Uma volta do laço com você no jogo e o "/sts enquanto joga" ligado. Devolve o
         motivo se o bot precisar parar."""
         self.no_meio = True
         try:
+            self.vigiar_venda_sua(fundo.olhar())
             return self.vender_com_voce()
         except fundo.Indisponivel as erro:
             print(f"  interrompido: {erro}")
@@ -1311,15 +1451,29 @@ class Bot:
         pasta = gravador.salvar(motivo, self.resumo())
         if pasta:
             print(f"  o que houve está gravado em: {onde(pasta)}")
-        self.notificar("O carsex parou", motivo[0].upper() + motivo[1:])
+        self.notificar("O carsex parou", motivo[0].upper() + motivo[1:], "registro")
+
+    def limpar_antigos(self):
+        """Ao ligar: apaga as imagens da depuração e as paradas com mais de 7 dias."""
+        arquivos, pastas, apagados = gravador.limpar_antigos(DEPURACAO)
+        if arquivos or pastas:
+            print(f"  limpei o que tinha mais de {gravador.GUARDAR_DIAS} dias: {arquivos} "
+                  f"imagem(ns) da depuração e {pastas} parada(s) gravada(s) "
+                  f"({apagados / 1e6:.0f} MB)")
 
     def executar(self):
+        try:
+            self.limpar_antigos()
+        except OSError:
+            pass
         gravador.iniciar_fotos(fundo.foto, lambda: f"{self.estado}; {fundo.estado_do_windows()}")
         try:
             self._executar()
         finally:
             gravador.parar_fotos()
             self.desligou_em = time.time()
+            if self.motivo_parada is None:  # parou sozinho: já avisou o motivo
+                self.notificar("carsex desligado", self.resumo_curto(), "rendimento")
             v = self.vendedor
             # para o painel mostrar quanto rendeu "da vez anterior" (sessoes.csv)
             if v.real and (v.quantidade or self.desligou_em - self.ligou_em >= 60):
@@ -1357,20 +1511,25 @@ class Bot:
         if fundo.motivo_para_esperar() != fundo.EM_USO:
             fundo.soltar_tudo(todas=True)  # se uma execução anterior caiu com o Shift apertado
         self.avisar_proxima_venda()
+        visto = reinicio.estimativa()
+        if visto:
+            print(f"  o reinício do servidor: {visto}")
         esperando = None
         try:
             while True:
                 motivo = self.motivo_da_pausa() or fundo.motivo_para_esperar()
-                if motivo != fundo.EM_USO or not self.vender_jogando:
+                jogando_e_vendendo = (motivo == fundo.EM_USO and self.vender_jogando
+                                      and self.vip)
+                if not jogando_e_vendendo:
                     self.aviso = None  # o aviso na tela é só com você jogando
                 if motivo == fundo.EM_USO:
                     self.jogou_em = time.time()
-                    if self.vender_jogando and not self.pedidos:
+                    if self.vender_jogando and self.vip and not self.pedidos:
                         parar = self.jogando()
                         if parar:
                             self._parou(parar)
                             break
-                        if self.vender_jogando:
+                        if self.vender_jogando and self.vip:
                             motivo = ("você está jogando: aguardando novos Magikarps no time"
                                       if self.aguardando_magikarps else
                                       "você está jogando: o /sts segue a cada 2:05")
@@ -1384,7 +1543,8 @@ class Bot:
                         gravador.evento(f"esperando: {fundo.estado_do_windows()}")
                         esperando = motivo
                     self.estado = f"esperando: {motivo}"
-                    self.esperar(1)
+                    # com você jogando, meio segundo: dá para ver a sua venda à mão no /sts
+                    self.esperar(0.5 if jogando_e_vendendo else 1)
                     continue
                 if esperando:
                     print(f"{hora()} retomando")
@@ -1402,6 +1562,10 @@ class Bot:
                         # o primeiro comando da ligada; depois, longe da hora da venda
                         self.estado = f"conferindo a carteira ({carteira.COMANDO})"
                         self.conferir_carteira()
+                    elif (agora >= self.proxima_uar
+                          and self.vendedor.proxima - agora > 15):
+                        self.estado = f"conferindo o reinício do servidor ({reinicio.COMANDO})"
+                        self.conferir_reinicio()
                     elif agora >= self.vendedor.proxima:
                         motivo = self.vender()
                     elif self.so_vender:

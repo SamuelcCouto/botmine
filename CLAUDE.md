@@ -26,13 +26,26 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 - Com o jogador no Minecraft, o bot espera. A exceção é a opção "/sts enquanto você
   joga" (começa desmarcada; pedida pelo dono na v5.1, que esquecia o `/sts` explorando):
   na hora da venda, numa pausa dele (1,5 s sem tecla nem botão do mouse), com a mira à
-  vista e sem chat aberto, o bot abre o `/sts` e vende. Com VIP, traz outro Magikarp
-  pelo `/pc`; sem VIP, vende os do time e, quando acabam, aguarda novos (confere a cada
-  5 min). Nada de `/carteira`, coleta, andar ou `/home` com ele jogando, e o bot só
+  vista e sem chat aberto, o bot abre o `/sts`, vende e traz outro Magikarp pelo `/pc`.
+  SÓ COM VIP (pedido do dono na v5.4: sem o `/pc`, explorando, não há de onde trazer
+  Magikarps; sem VIP, a opção e o Modo exploração ficam apagados). O aviso na tela é
+  também para ele vender à mão: o bot percebe a venda dele (a confirmação do `/sts`
+  aberta sem o bot e depois fechada), segue o ritmo a partir dela e traz outro pelo
+  `/pc` numa pausa dele; se ele não vender, o bot vende. Sem Magikarp no time nem nas
+  caixas, aguarda novos (confere a cada 5 min). Nada de `/carteira`, `/uar tempo`,
+  coleta, andar ou `/home` com ele jogando, e o bot só
   fecha os menus que ele mesmo abriu (nunca a pausa ou um menu do jogador). SÓ
   MAGIKARP: os Pokémon da exploração nunca são vendidos (as regras de venda são as de
   sempre, e o `/sts` que não abre por uma tecla dele não conta para parar o bot).
 - Nada que disfarce o bot de jogador humano.
+- Reinício do servidor: o `/uar tempo` responde no chat "Tempo até o próximo restart:
+  6h 2min 28s" (verde) e "Tempo desde o último restart: 1h 25min 49s" (amarelo). O
+  bot o manda a cada 30 min (a cada 5 min a menos de 30 min do reinício) e anota em
+  `reinicios.csv` as leituras, o `/sts` desativado e a ida ao spawn. O dono quer saber
+  se o reinício segue um padrão (pedido na v5.4): deixar anotando alguns dias.
+- Avisos são notificações do Windows (o ícone perto do relógio), nunca bipes. Clicada,
+  a notificação abre o painel na aba dela. Resumo da sessão ao pausar (com a hora em
+  que volta e o que fará) e ao desligar.
 - Os que ficam no time (100% com a opção desmarcada, shiny, HA): com o time cheio deles,
   o bot os leva para a caixa de guardar escolhida no painel e traz outros (pedido do
   dono na v5; até a v4.5, tirá-los era só à mão, "pra não ficar anti jogo"). Sem caixa
@@ -105,7 +118,10 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
     das duas à mão acaba o modo). "Só vender, sem coletar os ovos": não coleta, não anda, não usa
     o `/home breed`; vende e traz das Box 1 a 3 pelo `/pc` ou, sem VIP, pelo PC da
     frente (e o `/home pc`). "Vender também os Magikarps 100%". "/sts enquanto você
-    joga": vende com o jogador no jogo (veja as regras). Homes: os nomes da de
+    joga": vende com o jogador no jogo, só com VIP (veja as regras). "Abrir com o
+    Windows" (o valor "carsex" em HKCU\...\Run, com `--minimizado`): perto do relógio,
+    sem ligar; ao abrir o Minecraft, com o bot desligado e o painel escondido, a
+    notificação "Vai breedar hoje?". Homes: os nomes da de
     frente para as pastures e da de frente para o PC. "Nomear boxes", que abre a janela
     das 50 caixas: nome no jogo, pegar e guardar. "Testar configuração": confere o
     jogo, F3+P, a tela, o chat, as pastures, o `/sts` e o PC com as caixas, sem vender
@@ -133,7 +149,7 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   baixam o bot das releases: o `carsex.zip` na primeira vez e, para atualizar, só o
   `carsex.exe` (o `gerar_exe.py` deixa os dois na pasta). Os links "versão mais nova" do
   README e do LEIA-ME só funcionam se os arquivos da release se chamarem sempre assim.
-- Nunca vão para o git (estão no `.gitignore`): `vendas.csv`, `sessoes.csv`,
+- Nunca vão para o git (estão no `.gitignore`): `vendas.csv`, `reinicios.csv`, `sessoes.csv`,
   `registro*.txt`, `preferencias.json`, `gravacao/`, `depuracao/`, `testes/saida/`, o exe
   e o zip. Amostra nova, só com o minimapa (coordenadas, bioma e nomes), o chat de outros
   jogadores, as plaquinhas de nome e a barra de tarefas tapados; as originais ficam em
@@ -154,7 +170,8 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   indicadores. `coletor.py`: o laço (o /carteira, coleta, a olhada a cada 5 s, venda,
   PC; o PC ao lado das pastures; fora delas, o `/home breed` depois de cada venda; só
   vendendo sem VIP, o PC da frente e o `/home pc`). `carteira.py`: o /carteira
-  (manda e lê as moedas no chat). `vendedor.py`: venda no /sts e as contas (vendas.csv, sessoes.csv).
+  (manda e lê as moedas no chat). `reinicio.py`: o `/uar tempo` e o `reinicios.csv`
+  (os reinícios anotados e o intervalo entre eles). `vendedor.py`: venda no /sts e as contas (vendas.csv, sessoes.csv).
   `regras.py`: o que pode ser vendido e por que um Magikarp fica. `pc.py`: das caixas de
   pegar para o time e do time para a de guardar (acha as caixas pelo nome). `lugares.py`: onde ficam os dados (a pasta do bot ou do exe), os recursos
   (dentro do exe) e a versão (`VERSAO`). `gerar_exe.py`: o exe e o zip.
@@ -222,10 +239,13 @@ Na pasta do bot:
   sem menu nem chat aberto (o chat desenhado é reconhecido e nenhuma imagem real é
   confundida), com VIP o `/pc`, sem VIP a espera por novos Magikarps, o `/sts` que não
   abre sem contar para parar e o `limpar_tela` que não aperta Esc fora dos menus do bot;
-  o aviso na tela antes do `/sts`, a pausa e o "Testar configuração".
+  o aviso na tela antes do `/sts`, a pausa e o "Testar configuração"; a sua venda à mão
+  (a confirmação do `/sts` de verdade), só com VIP, a limpeza das imagens velhas e o
+  `/uar tempo` (num `reinicios.csv` de teste).
 - `python testes\teste_bandeja.py`: as versões, o "Atualizar agora" (de um servidor de
   mentira nesta máquina: o exe inteiro, o que não é programa, a troca com `--instalar`)
-  e o aviso na tela, que não se mexe à toa.
+  e o aviso na tela, que não se mexe à toa; a notificação clicada e o abrir com o
+  Windows (numa chave de teste do registro).
 - `python testes\teste_pc.py`: a busca das caixas (fora de ordem, faltando, 53
   passadas, o PC aberto na última caixa, a Box 48 dando a volta, caixas com nome e o
   título "Magikarp 100" de um print do jogo), guardar os que ficam (a caixa cheia, o

@@ -116,6 +116,24 @@ def tela_sts(imagem):
                for x, y in barras) >= 3
 
 
+def confirmacao_aberta(imagem):
+    """True se o /sts está na confirmação da venda (o botão cinza do V no lugar do time).
+    Só olha a imagem: o bot a usa para perceber uma venda que você faz à mão."""
+    if not tela_sts(imagem):
+        return False
+    t = tela.medidas(*imagem.size)
+    x, y = t.no_menu(*CONFIRMAR, tela.STS)
+    total = cinzas = 0
+    for dx in range(-24, 25, 3):
+        for dy in range(-24, 25, 3):
+            r, g, b = imagem.getpixel((x + t.pixels(dx), y + t.pixels(dy)))[:3]
+            total += 1
+            # o botão: cinza puro (o fundo 139, a sombra 102, a borda 46); o time, no
+            # mesmo lugar, tem o fundo azul e os ícones coloridos
+            cinzas += abs(r - g) <= 4 and abs(g - b) <= 4 and 30 <= r <= 210
+    return cinzas >= total * 0.45
+
+
 def recorte_do_chat(imagem):
     """(o pedaço da tela com as últimas linhas do chat, os pixels da tela por pixel de
     fonte nele), ou None se o texto do chat for pequeno demais para ler (o bot avisa

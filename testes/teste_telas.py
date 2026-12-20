@@ -49,6 +49,7 @@ sys.path.insert(0, str(PASTA))
 from PIL import Image, ImageDraw  # noqa: E402
 
 import carteira  # noqa: E402
+import reinicio  # noqa: E402
 import leitor  # noqa: E402
 import gravador  # noqa: E402
 import pc  # noqa: E402
@@ -218,6 +219,10 @@ CHAT_CARTEIRA = ["Carteira:",
                  [("Almas: ", (140, 6, 206)), ("115", (140, 6, 206))],
                  [("Estrelas: ", (241, 176, 1)), ("0", (241, 176, 1))],
                  [("Coroas: ", (0, 181, 208)), ("0", (0, 181, 208))]]
+# a resposta do /uar tempo (sem os acentos, que a fonte do teste não desenha; o bot lê
+# depois de "restart:")
+CHAT_UAR = [[("Tempo ate o proximo restart: 6h 2min 28s", reinicio.VERDE)],
+            [("Tempo desde o ultimo restart: 1h 25min 49s", reinicio.AMARELO)]]
 # o spawn de verdade: armaduras douradas e a barra de fome numa diagonal, e uma linha
 # laranja do servidor no chat, que a visão de antes via como 4 ninhos
 SPAWN = ("spawn_armaduras.png", "spawn_chat_do_servidor.png")
@@ -360,9 +365,10 @@ def no_menu_relativo(t, x, y, menu):
 
 REF = medidas(tela.REF_LARGURA, tela.REF_ALTURA, 0)
 MIRA_REF = mira(REF)
-# carteira_chat.png é só um pedaço do chat: fica para o teste da carteira
+# carteira_chat.png e uar_tempo_chat.png são só um pedaço do chat: ficam para os testes
+# da carteira e do reinício
 imagens = {p.name: Image.open(p).convert("RGB") for p in sorted(AMOSTRAS.glob("*.png"))
-           if p.name != "carteira_chat.png"}
+           if p.name not in ("carteira_chat.png", "uar_tempo_chat.png")}
 # o mundo: as amostras da pasta do bot; as fotos do monitor inteiro (1920x1080) têm a
 # área do jogo embaixo da barra de título
 for nome, arquivo in (("mundo_noite", "amostra_lanterna.png"), ("mundo_dia1", "amostra_mundo.png"),
@@ -433,6 +439,21 @@ duas = chat_desenhado(REF, CHAT_DONO, [[("Moedas: ", carteira.COR_ROTULO),
 conferir(carteira.ler(duas) == 1234567.8, f"referência: leu {carteira.ler(duas)} com duas "
          "respostas do /carteira no chat")
 print(f"carteira no chat: leu {lido} na imagem de verdade")
+
+# a resposta do /uar tempo: o print de verdade do dono (o chat em 4 x 0,8187), e
+# nenhuma outra imagem
+real = Image.open(AMOSTRAS / "uar_tempo_chat.png").convert("RGB")
+falta = leitor.ler_no_chat(real, reinicio.ROTULO, reinicio.VERDE, reinicio.VERDE,
+                           reinicio.ALFABETO, 4 * 0.8187, espacos=True)
+desde = leitor.ler_no_chat(real, reinicio.ROTULO, reinicio.AMARELO, reinicio.AMARELO,
+                           reinicio.ALFABETO, 4 * 0.8187, espacos=True)
+conferir((falta, desde) == ("6h 2min 28s", "1h 25min 49s")
+         and reinicio.segundos(falta) == 6 * 3600 + 2 * 60 + 28
+         and reinicio.segundos("45s") == 45 and reinicio.segundos("2h") == 7200
+         and reinicio.segundos("abc") is None and reinicio.duracao(21748) == "6h 2min",
+         f"referência: leu o /uar tempo de verdade como {falta!r} e {desde!r}")
+outras = [n for n, i in imagens.items() if reinicio.ler(i) is not None]
+conferir(not outras, f"referência: leu um /uar tempo em {outras}")
 opcoes.pop("chatScale")
 
 # o seu mouse passando por cima do jogo durante a leitura da dica: lê de novo; sem
@@ -587,6 +608,9 @@ for largura, altura, escolhida, nome in TELAS:
             lida = carteira.ler(chat_desenhado(t, cs, CHAT_CARTEIRA, (255, 255, 255), fonte))
             conferir(lida == carteira.numero(CARTEIRA_VALOR),
                      f"{nome}, chat em {cs:.0%}, {fonte}: leu a carteira como {lida}")
+            lida = reinicio.ler(chat_desenhado(t, cs, CHAT_UAR, (255, 255, 255), fonte))
+            conferir(lida == (21748, 5149),
+                     f"{nome}, chat em {cs:.0%}, {fonte}: leu o /uar tempo como {lida}")
     opcoes.pop("chatScale", None)
 
     # mundo (a escala da interface não muda o mundo: só com a automática)

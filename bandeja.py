@@ -80,6 +80,9 @@ MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x1, 0x2, 0x4000
 TECLA_P = 0x50
 ATALHO = 1  # o número do atalho Ctrl+Alt+P
 
+NIN_BALLOONUSERCLICK = 0x0405  # WM_USER + 5: clicaram na notificação
+ABAS = ("rendimento", "configuracoes", "registro")
+
 # o menu do ícone
 ABRIR, PAUSAR, DESLIGAR_E_FECHAR, EXPLORACAO = 1, 2, 3, 4
 
@@ -131,6 +134,7 @@ class Bandeja:
         self._explorer = 0  # a mensagem "TaskbarCreated" (o Explorer reiniciou)
         self.atalho = False  # o Ctrl+Alt+P foi registrado (outro programa pode tê-lo)
         self._dica = "carsex"
+        self.aba_do_balao = None  # a aba que o clique na última notificação abre
         self._pronta = threading.Event()
         self._funcao = WNDPROC(self._mensagem)  # guardada: o Windows a chama depois
         threading.Thread(target=self._rodar, name="bandeja", daemon=True).start()
@@ -145,9 +149,11 @@ class Bandeja:
             self._dica = texto
             self._icone(NIM_MODIFY, NIF_TIP)
 
-    def balao(self, titulo, texto):
-        """Uma notificação do Windows saindo do ícone."""
+    def balao(self, titulo, texto, aba=None):
+        """Uma notificação do Windows saindo do ícone. Clicada, abre o painel na `aba`
+        ("rendimento", "configuracoes" ou "registro"; sem ela, como estava)."""
         if self.hwnd:
+            self.aba_do_balao = aba if aba in ABAS else None
             self._icone(NIM_MODIFY, NIF_INFO, titulo=titulo, info=texto)
 
     def fechar(self):
@@ -200,6 +206,9 @@ class Bandeja:
             evento = lparam & 0xFFFF
             if evento in (WM_LBUTTONUP, WM_LBUTTONDBLCLK):
                 self.pedidos.put("abrir")
+            elif evento == NIN_BALLOONUSERCLICK:
+                self.pedidos.put("abrir:" + self.aba_do_balao if self.aba_do_balao
+                                 else "abrir")
             elif evento == WM_RBUTTONUP:
                 self._menu()
             return 0
@@ -425,6 +434,49 @@ def apagar_o_novo(pasta):
                 time.sleep(1)
 
     threading.Thread(target=apagar, name="apagar o novo", daemon=True).start()
+
+
+# ----- abrir com o Windows -----
+
+RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+NOME_NO_RUN = "carsex"
+
+
+def comando_de_abrir():
+    """Como o Windows abre o carsex ao entrar: o painel perto do relógio, sem ligar o
+    bot e sem tirar o foco (--minimizado)."""
+    if lugares.EXE:
+        return f'"{sys.executable}" --minimizado'
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    return f'"{pythonw}" "{lugares.DADOS / "carsex.pyw"}" --minimizado'
+
+
+def abre_com_windows():
+    """O comando que o Windows usa para abrir o carsex ao entrar, ou None."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN) as chave:
+            return winreg.QueryValueEx(chave, NOME_NO_RUN)[0]
+    except OSError:
+        return None
+
+
+def abrir_com_windows(ligado):
+    """Liga ou desliga o carsex abrindo com o Windows (só para este usuário). True se
+    deu certo."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN, 0, winreg.KEY_SET_VALUE) as chave:
+            if ligado:
+                winreg.SetValueEx(chave, NOME_NO_RUN, 0, winreg.REG_SZ, comando_de_abrir())
+            else:
+                try:
+                    winreg.DeleteValue(chave, NOME_NO_RUN)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError:
+        return False
 
 
 def versao_nova():

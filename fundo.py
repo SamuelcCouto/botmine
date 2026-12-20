@@ -306,6 +306,15 @@ def foto():
     return captura.capturar(hwnd)
 
 
+def olhar():
+    """Imagem do jogo, só para olhar, mesmo com você jogando (None sem a janela). Não
+    grava nada: o bot a usa a cada meio segundo para perceber uma venda sua no /sts."""
+    hwnd = _janela()
+    if not hwnd or user32.IsIconic(hwnd):
+        return None
+    return captura.capturar(hwnd)
+
+
 def pausa_ao_perder_foco():
     """True se o jogo ainda pausa quando você usa outra janela (só lê as opções)."""
     return tela.opcoes(agora=True).get("pauseOnLostFocus") == "true"

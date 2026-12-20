@@ -40,11 +40,11 @@ Configurações do painel. Venda não tem volta.
 
 ## Vender enquanto você joga
 
-Marque "/sts enquanto você joga" nas Configurações: o bot vende no `/sts` a cada 2:05
-mesmo com você no jogo, numa pausa sua (sem tecla nem clique), sem menu nem chat
-aberto. Com VIP, traz outro Magikarp pelo `/pc`; sem VIP, vende os que estão no time e
-depois aguarda novos. Só Magikarp: os Pokémon que você pega explorando nunca são
-vendidos.
+Só com VIP. Marque "/sts enquanto você joga" nas Configurações: o bot vende no `/sts`
+a cada 2:05 mesmo com você no jogo, numa pausa sua (sem tecla nem clique), sem menu nem
+chat aberto, e traz outro Magikarp pelo `/pc`. Se você vender à mão quando o aviso
+aparecer, o bot percebe e segue a partir da sua venda. Só Magikarp: os Pokémon que
+você pega explorando nunca são vendidos.
 
 Para sair explorando, o botão **Modo exploração** (Configurações, ou o menu do ícone perto
 do relógio) liga "Só vender" e "/sts enquanto você joga" num clique; de novo, volta como
@@ -53,6 +53,14 @@ estava.
 Para uma pausa, aperte **Pausar** no painel ou **Ctrl+Alt+P** (funciona até de dentro do
 jogo): o bot fica parado 15 min. Com "/sts enquanto você joga", um aviso aparece no alto
 do jogo 5 s antes de cada /sts.
+
+## Notificações, reinício e abrir com o Windows
+
+O bot avisa por notificações do Windows: quando para, quando o time enche, quando
+pausa e quando desliga (com o resumo da sessão). Clicada, a notificação abre o painel.
+Com "Abrir com o Windows" marcado, o carsex abre perto do relógio, sem ligar, e lembra
+você com "Vai breedar hoje?" quando o Minecraft abre. O bot confere com o `/uar tempo`
+quando o servidor reinicia e anota cada reinício em `reinicios.csv`.
 
 ## Antes de ligar
 

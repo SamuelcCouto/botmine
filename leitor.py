@@ -220,8 +220,9 @@ def no_chat(imagem, textos, escala):
     return False
 
 
-def _ler_linha(linhas, pena, alfabeto, fonte):
-    """Os caracteres do `alfabeto` a partir do pixel de fonte `pena` (escala 1)."""
+def _ler_linha(linhas, pena, alfabeto, fonte, espacos=False):
+    """Os caracteres do `alfabeto` a partir do pixel de fonte `pena` (escala 1). Com
+    `espacos`, lê também um espaço entre os caracteres (como em "6h 2min 28s")."""
     lido = ""
     while True:
         for letra in alfabeto:
@@ -233,10 +234,18 @@ def _ler_linha(linhas, pena, alfabeto, fonte):
                 pena += largura
                 break
         else:
-            return lido
+            if not (espacos and lido and not lido.endswith(" ")):
+                return lido.rstrip()
+            # um espaço (a célula vazia), se vier outro caractere depois dele
+            largura = _desenhar(" ", 1, fonte)[0]
+            cheio = (1 << largura) - 1
+            if any((linhas[r] >> pena) & cheio for r in range(8)):
+                return lido
+            lido += " "
+            pena += largura
 
 
-def ler_no_chat(imagem, rotulo, cor_rotulo, cor_valor, alfabeto, escala):
+def ler_no_chat(imagem, rotulo, cor_rotulo, cor_valor, alfabeto, escala, espacos=False):
     """O valor depois de um rótulo no chat, como "Moedas: 2.798.178,2": o texto (só os
     caracteres do `alfabeto`, na `cor_valor`) que vem depois do `rotulo` (na
     `cor_rotulo`) e de um espaço. Com o rótulo em mais de uma linha, vale a mais de
@@ -254,7 +263,8 @@ def ler_no_chat(imagem, rotulo, cor_rotulo, cor_valor, alfabeto, escala):
             if posicao is None:
                 continue
             pena = posicao[0] + _desenhar(rotulo + " ", 1, fonte)[0]
-            lido = _ler_linha(a_valor.linhas(linhas_y, fase), pena, alfabeto, fonte)
+            lido = _ler_linha(a_valor.linhas(linhas_y, fase), pena, alfabeto, fonte,
+                              espacos)
             if lido:
                 achado = (topo, lido)
                 break

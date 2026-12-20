@@ -3,6 +3,32 @@
 As versões que vão para quem usa o bot. A v1 e a v2 foram mandadas em zip; a partir da
 v3, ficam nas [releases do GitHub](https://github.com/SamuelcCouto/botmine/releases).
 
+## v5.4 (20/12/2026)
+
+- **O /pc com você jogando, corrigido:** com o jogo em foco, o bot abria o PC e
+  fechava sem trazer nenhum Magikarp. O Minecraft soltava sozinho o Shift do
+  shift+clique. Agora o bot pega o Magikarp na caixa e o solta no slot vazio do time,
+  com dois cliques, sem Shift.
+- **Vender enquanto joga só com VIP:** sem o /pc, explorando, não há de onde trazer
+  Magikarps. Sem VIP, a opção e o Modo exploração ficam apagados.
+- **A sua venda à mão:** o aviso "/sts em 4 s" serve também para você vender. Se você
+  vender, o bot percebe (vê a confirmação do /sts), segue o ritmo a partir da sua venda
+  e traz outro Magikarp pelo /pc numa pausa sua. Se você não vender, o bot vende.
+- **O reinício do servidor:** o bot manda o /uar tempo de tempos em tempos (nunca com
+  você jogando, mais vezes perto do reinício). A aba Rendimento mostra quando o servidor
+  reinicia. Cada leitura, cada /sts desativado e cada ida para o spawn ficam anotados
+  em reinicios.csv. Ao ligar, o Registro mostra os reinícios já vistos e o intervalo
+  entre eles, para descobrir se há um padrão.
+- **Resumo ao pausar e ao desligar:** uma notificação com as vendas, a carteira e os
+  ovos da sessão. Ao pausar, ela diz também a que horas o bot volta e o que vai fazer.
+- **A notificação abre o painel:** clicada, ela abre a aba certa (o Registro quando o
+  bot parou, o Rendimento no resumo).
+- **Abrir com o Windows:** uma opção nas Configurações. O carsex abre perto do relógio,
+  sem ligar. Quando você abre o Minecraft, a notificação "Vai breedar hoje?" lembra
+  que ele está ali; clicada, abre o painel.
+- **Limpeza:** ao ligar, o bot apaga as imagens da depuração e as paradas gravadas com
+  mais de 7 dias.
+
 ## v5.3 (20/12/2026)
 
 - **Vender enquanto joga, corrigido:** com o jogo em foco, o bot abria o /sts e não via

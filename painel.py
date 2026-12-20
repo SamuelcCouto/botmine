@@ -45,6 +45,7 @@ import fundo
 import gravador
 import lugares
 import pc
+import reinicio
 import vendedor
 
 ICONE = lugares.RECURSOS / "bot.ico"
@@ -307,6 +308,9 @@ class Painel:
         self.avisou_bandeja = False      # já disse que o painel foi para a bandeja
         self.versao_nova = None          # (versão, página), se houver uma no GitHub
         self.teste = None                # a thread do "Testar configuração", com o bot desligado
+        self.notificou_em = 0.0          # a última notificação do Windows
+        self.jogo_aberto = None          # o Minecraft aberto na última olhada (None: ainda não olhou)
+        self.olhar_o_jogo_em = 0.0
         # "Atualizar agora": None = parado; "baixando", "baixou", "falhou"
         self.atualizacao = None
         self.baixado = (0, 0)            # (bytes baixados, total)
@@ -329,8 +333,8 @@ class Painel:
         def medida(largura, altura):
             return (min(round(largura * escala), raiz.winfo_screenwidth() - 40),
                     min(round(altura * escala), raiz.winfo_screenheight() - 80))
-        raiz.geometry("%dx%d" % medida(720, 720))
-        raiz.minsize(*medida(600, 710))
+        raiz.geometry("%dx%d" % medida(720, 750))
+        raiz.minsize(*medida(600, 740))
         raiz.protocol("WM_DELETE_WINDOW", self.fechar)
 
         # ----- em cima, sempre à vista: a situação e os botões -----
@@ -427,6 +431,10 @@ class Painel:
         self.estoque = ttk.Label(rendimento, justify="left", style="Fraco.TLabel")
         self.estoque.pack(fill="x", pady=(4, 0))
         self.rotulos_quebrados.append((rendimento, self.estoque, 2 * 16))
+        # o próximo reinício do servidor, pelo /uar tempo (reinicio.py)
+        self.reinicio = ttk.Label(rendimento, justify="left", style="Fraco.TLabel")
+        self.reinicio.pack(fill="x", pady=(4, 0))
+        self.rotulos_quebrados.append((rendimento, self.reinicio, 2 * 16))
         rendimento.bind("<Configure>", lambda e: self._quebrar_linhas(rendimento, e.width))
 
         # ----- aba Registro: só o que o bot escreve -----
@@ -453,8 +461,10 @@ class Painel:
             return rotulo
 
         def opcao(variavel, texto, comando):
-            ttk.Checkbutton(configuracoes, variable=variavel, text=texto, takefocus=0,
-                            command=comando).pack(fill="x", pady=(4, 0))
+            botao = ttk.Checkbutton(configuracoes, variable=variavel, text=texto,
+                                    takefocus=0, command=comando)
+            botao.pack(fill="x", pady=(4, 0))
+            return botao
 
         secao("VOLTAR A AGIR DEPOIS QUE VOCÊ SAI DO JOGO", primeira=True)
         escolhido = preferencias.get("retomar")
@@ -486,17 +496,27 @@ class Painel:
         # o modo exploração: num clique, "Só vender" e "/sts enquanto você joga"; de novo,
         # volta como estava (o que estava fica em preferencias.json)
         self.exploracao = tk.BooleanVar(value=isinstance(preferencias.get("exploracao"), dict))
-        ttk.Checkbutton(vip, text="Modo exploração", variable=self.exploracao, takefocus=0,
-                        style="Opcao.Toolbutton",
-                        command=self._mudou_exploracao).pack(side="right")
+        self.botao_exploracao = ttk.Checkbutton(
+            vip, text="Modo exploração", variable=self.exploracao, takefocus=0,
+            style="Opcao.Toolbutton", command=self._mudou_exploracao)
+        self.botao_exploracao.pack(side="right")
         self.so_vender = tk.BooleanVar(value=preferencias.get("so_vender") is True)
         opcao(self.so_vender, "Só vender, sem coletar os ovos", self._mudou_so_vender)
         self.vender_100 = tk.BooleanVar(value=preferencias.get("vender_100") is True)
         opcao(self.vender_100, "Vender também os Magikarps 100%", self._mudou_vender_100)
         # o /sts enquanto você joga: vende com você no jogo (só Magikarp, como sempre)
-        self.vender_jogando = tk.BooleanVar(value=preferencias.get("vender_jogando") is True)
-        opcao(self.vender_jogando, "/sts enquanto você joga (vende só Magikarp)",
-              self._mudou_vender_jogando)
+        # só com VIP: sem o /pc, explorando, não haveria de onde trazer Magikarps (v5.4)
+        self.vender_jogando = tk.BooleanVar(value=preferencias.get("vender_jogando") is True
+                                            and self.vip.get())
+        self.botao_jogando = opcao(self.vender_jogando,
+                                   "/sts enquanto você joga (só VIP; vende só Magikarp)",
+                                   self._mudou_vender_jogando)
+        # abrir com o Windows: perto do relógio, sem ligar; o "Vai breedar hoje?" ao
+        # abrir o Minecraft lembra que ele está ali
+        self.com_windows = tk.BooleanVar(value=bandeja.abre_com_windows() is not None)
+        opcao(self.com_windows, "Abrir com o Windows (perto do relógio, sem ligar)",
+              self._mudou_com_windows)
+        self._so_com_vip()
 
         secao("HOMES (O NOME DE CADA UMA)")
         homes = ttk.Frame(configuracoes)
@@ -724,6 +744,37 @@ class Painel:
         self.linha = threading.Thread(target=self._rodar, name="bot", daemon=True)
         self.linha.start()
 
+    def _mudou_com_windows(self):
+        ligado = self.com_windows.get()
+        if not bandeja.abrir_com_windows(ligado):
+            self.com_windows.set(not ligado)
+            print(f"{coletor.hora()} não consegui mudar o abrir com o Windows")
+            return
+        print(f"{coletor.hora()} escolhido no painel: "
+              + ("abrir com o Windows, perto do relógio e sem ligar; quando você abrir o "
+                 "Minecraft, uma notificação lembra que o carsex está ali" if ligado
+                 else "não abrir com o Windows"))
+
+    def _vigiar_o_jogo(self, rodando):
+        """A cada 5 s, com o bot desligado e o painel escondido perto do relógio: ao abrir
+        o Minecraft, a notificação "Vai breedar hoje?" (uma vez por abertura do jogo)."""
+        if time.time() < self.olhar_o_jogo_em:
+            return
+        self.olhar_o_jogo_em = time.time() + 5
+        aberto = bool(fundo._janelas())
+        escondido = self.raiz.state() in ("withdrawn", "iconic")
+        if (aberto and self.jogo_aberto is False and not rodando and escondido):
+            self.notificar("Vai breedar hoje?",
+                           "O carsex está aqui perto do relógio. Clique para abrir o painel "
+                           "e ligar.", "rendimento")
+        self.jogo_aberto = aberto
+
+    def _so_com_vip(self):
+        """O "/sts enquanto você joga" e o modo exploração ficam apagados sem VIP."""
+        estado = ["!disabled"] if self.vip.get() else ["disabled"]
+        self.botao_jogando.state(estado)
+        self.botao_exploracao.state(estado)
+
     def _dica_vip(self):
         if self.vip.get():
             return "o PC abre pelo /pc"
@@ -748,6 +799,9 @@ class Painel:
               + f" é a /home {escolhido}")
 
     def _mudou_vender_jogando(self):
+        if not self.vip.get():
+            self.vender_jogando.set(False)
+            return
         self._sair_da_exploracao()
         self._aplicar_vender_jogando(self.vender_jogando.get())
 
@@ -760,15 +814,17 @@ class Painel:
         if ligado:
             print(f"{coletor.hora()} escolhido no painel: /sts enquanto você joga. Numa "
                   "pausa sua, sem menu nem chat aberto, o bot vende um Magikarp a cada 2:05 "
-                  + ("e traz outros pelo /pc" if self.vip.get() else
-                     "(sem VIP, só os do time: quando acabarem, ele aguarda)")
-                  + ". Só Magikarp: os outros Pokémon do time nunca são vendidos.")
+                  "e traz outros pelo /pc; se você vender à mão no aviso, ele percebe e "
+                  "segue. Só Magikarp: os outros Pokémon do time nunca são vendidos.")
         else:
             print(f"{coletor.hora()} escolhido no painel: com você no jogo, o bot espera")
 
     def _mudou_exploracao(self):
         """O modo exploração: liga "Só vender" e "/sts enquanto você joga" num clique, para
         você sair explorando; desligado, volta como estava antes."""
+        if self.exploracao.get() and not self.vip.get():
+            self.exploracao.set(False)
+            return
         if self.exploracao.get():
             _guardar_preferencia("exploracao", {"so_vender": self.so_vender.get(),
                                                 "vender_jogando": self.vender_jogando.get()})
@@ -945,6 +1001,13 @@ class Painel:
             self.chave_vip.desenhar()
             return
         self.dica_vip.configure(text=self._dica_vip())
+        if not ligado:
+            # sem VIP, sem o /sts enquanto você joga (e sem o modo exploração)
+            if self.exploracao.get():
+                self.trocar_exploracao()
+            if self.vender_jogando.get():
+                self._aplicar_vender_jogando(False)
+        self._so_com_vip()
         if self.bot:
             self.bot.vip = ligado
             if ligado:
@@ -1162,11 +1225,13 @@ class Painel:
 
         self.raiz.after_idle(esconder)
 
-    def notificar(self, titulo, texto):
+    def notificar(self, titulo, texto, aba=None):
         """Uma notificação do Windows, saindo do ícone perto do relógio (do bot, de
-        qualquer thread). Sem o ícone (nos testes), nada."""
+        qualquer thread); clicada, abre o painel na `aba`. Sem o ícone (nos testes),
+        nada."""
         if self.bandeja:
-            self.bandeja.balao(titulo, texto)
+            self.bandeja.balao(titulo, texto, aba)
+            self.notificou_em = time.time()
 
     def mostrar_painel(self):
         self.raiz.deiconify()
@@ -1237,10 +1302,14 @@ class Painel:
         """A cada 250 ms: os pedidos do ícone e do atalho, o aviso na tela, a dica do ícone
         e a faixa da versão nova."""
         if self.bandeja:
+            self._vigiar_o_jogo(rodando)
             while not self.bandeja.pedidos.empty():
                 pedido = self.bandeja.pedidos.get()
                 if pedido == "abrir":
                     self.mostrar_painel()
+                elif pedido.startswith("abrir:"):
+                    self.mostrar_painel()
+                    self.abas.select(bandeja.ABAS.index(pedido[6:]))
                 elif pedido == "pausar":
                     self.pausar()
                 elif pedido == "exploracao":
@@ -1267,6 +1336,19 @@ class Painel:
                 text=f"Versão nova disponível: {self.versao_nova[0]} (esta é a "
                      f"{lugares.VERSAO})")
             self.faixa_versao.pack(fill="x", padx=12, pady=(0, 8), before=self.abas)
+
+    def _texto_reinicio(self, rodando):
+        """Quando o servidor reinicia, pela última leitura do /uar tempo."""
+        if self.bot is None or not rodando:
+            return ""
+        quando = self.bot.reinicio_em
+        if not quando:
+            return "Reinício do servidor: confiro com o /uar tempo."
+        hora = time.strftime("%H:%M", time.localtime(quando))
+        falta = quando - time.time()
+        if falta < 0:
+            return f"Reinício do servidor: previsto para as {hora}; confiro de novo."
+        return f"Reinício do servidor às {hora} (em {reinicio.duracao(falta)})."
 
     def _texto_estoque(self):
         """Quantos Magikarps as caixas de pegar têm (da última vez que o bot as viu) e
@@ -1333,11 +1415,17 @@ class Painel:
         self.botao_testar.configure(state="disabled" if testando else "normal")
         self._mostrar_ganhos(rodando)
         self.estoque.configure(text=self._texto_estoque())
+        self.reinicio.configure(text=self._texto_reinicio(rodando))
         self._extras(rodando)
         if not de_novo:
             return
 
-        if self.fechando and (not rodando or time.time() - self.pediu_em > 60):
+        if (self.fechando and not rodando and time.time() - self.notificou_em < 5
+                and time.time() - self.pediu_em <= 60):
+            # o resumo de quando desligou: alguns segundos à vista antes de o ícone (e a
+            # notificação com ele) sumir
+            self.raiz.withdraw()
+        elif self.fechando and (not rodando or time.time() - self.pediu_em > 60):
             fundo.soltar_tudo()
             if self.bandeja:
                 self.bandeja.fechar()
@@ -1562,6 +1650,9 @@ def main():
         return
     if lugares.EXE:
         bandeja.apagar_o_novo(lugares.DADOS)  # o que sobrou de uma atualização
+    comando = bandeja.abre_com_windows()
+    if comando and comando != bandeja.comando_de_abrir():
+        bandeja.abrir_com_windows(True)  # a pasta do bot mudou: o Windows abre a nova
     anterior = _user32.GetForegroundWindow()  # quem tinha o foco antes do painel aparecer
     raiz = tk.Tk()
     painel = Painel(raiz)

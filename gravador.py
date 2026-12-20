@@ -49,6 +49,39 @@ def usar_pasta(pasta):
 
 usar_pasta(lugares.DADOS / "gravacao")
 
+GUARDAR_DIAS = 7  # as imagens da depuração e as pastas das paradas mais velhas que isto vão embora
+
+
+def limpar_antigos(depuracao=None, dias=GUARDAR_DIAS):
+    """Apaga o que não serve mais: as imagens de `depuracao` (o que o bot não reconheceu)
+    e as pastas de paradas com mais de `dias` dias. Na pasta do OneDrive, elas só
+    cresciam. Devolve (arquivos, pastas, bytes apagados)."""
+    depuracao = Path(depuracao or lugares.DADOS / "depuracao")
+    limite = time.time() - dias * 86400
+    arquivos = pastas = apagados = 0
+    if depuracao.is_dir():
+        for arquivo in depuracao.iterdir():
+            try:
+                info = arquivo.stat()
+                if arquivo.is_file() and info.st_mtime < limite:
+                    arquivo.unlink()
+                    arquivos += 1
+                    apagados += info.st_size
+            except OSError:
+                pass  # o OneDrive segurando o arquivo: fica para a próxima vez
+    if PARADAS and PARADAS.is_dir():
+        for pasta in PARADAS.iterdir():
+            try:
+                if not pasta.is_dir() or pasta.stat().st_mtime >= limite:
+                    continue
+                tamanho = sum(f.stat().st_size for f in pasta.rglob("*") if f.is_file())
+                shutil.rmtree(pasta)
+                pastas += 1
+                apagados += tamanho
+            except OSError:
+                pass
+    return arquivos, pastas, apagados
+
 _trava = threading.RLock()
 _eventos = collections.deque(maxlen=50_000)   # (momento, linha)
 _quadros = collections.deque(maxlen=QUADROS)  # (momento, número, rótulo, jpeg)

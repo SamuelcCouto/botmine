@@ -56,7 +56,7 @@
   venda feita à mão): tenta de novo 2:05 depois; para após 3 recusas seguidas.
 - Logo depois de uma venda, um ovo pode chocar direto no slot que ficou vazio; aí o /pc
   não tem o que trazer.
-- Time só com 100%, shiny ou não reconhecidos: o bot avisa (com um bipe) e segue
+- Time só com 100%, shiny ou não reconhecidos: o bot avisa (notificação; até a v5.2, um bipe) e segue
   coletando. Pelo jeito, 5 IVs vêm dos pais em 31 e 1 é sorteado (todos os vendidos
   tinham de 83 a 98%): cerca de 1 em 32 sai 100%.
 - Clicar num Pokémon abre a confirmação: V (confirmar) à esquerda, no lugar da 2ª posição;
@@ -461,6 +461,33 @@
 - O painel usa o ttk com o tema "clam" (o único que aceita todas as cores), e as cores
   de cada tema ficam em `painel.TEMAS`; a barra de título fica escura pelo
   `DwmSetWindowAttribute` (atributo 20).
+
+## O /pc jogando, a venda à mão, o /uar tempo e o abrir com o Windows (20/12/2026, v5.4)
+
+- O dono testou vender jogando na v5.3 (11:40 a 12:04): as vendas saíram, mas o PC
+  abria e fechava sem trazer Magikarp ("o Magikarp não foi para o time; devolvido à
+  caixa"). Causa: com o Minecraft em foco, a GLFW confere o Shift de verdade a cada
+  quadro (`GetKeyState`, só na janela ativa) e solta o Shift que o bot mandou por
+  mensagem; o shift+clique virava um clique comum, que pega o Magikarp. Fora do jogo,
+  ela não confere e o Shift falso valia. Agora `pc._trazer` pega o Magikarp (clique: ele
+  fica no cursor, aparece o "Release") e o solta no slot vazio do time (outro clique).
+- Também nesse teste: o seu mouse mexendo no jogo interrompe o bot no meio da venda
+  ("sem conferir o slot") e do PC. É esperado: o bot tenta de novo na próxima pausa.
+- Vender jogando passou a ser só com VIP (o dono: sem o `/pc`, explorando, não há de
+  onde trazer Magikarps).
+- A venda à mão: com o jogador jogando, o bot olha a tela a cada 0,5 s (`fundo.olhar`,
+  só PrintWindow) e reconhece a confirmação do `/sts` (`vendedor.confirmacao_aberta`: o
+  botão cinza do V, 139/102/46, no lugar do slot 2). Vista sem o bot e depois fechada:
+  conta como venda dele (a última venda passa a ser aquela). Uma recusa do `/sts` com
+  ele jogando também não conta para parar (pode ser uma venda dele que o bot não viu).
+- `/uar tempo` (achado pelo dono): "Tempo até o próximo restart: 6h 2min 28s" em verde
+  (85, 255, 85) e "Tempo desde o último restart: 1h 25min 49s" em amarelo (255, 255,
+  85). O bot lê o valor depois de "restart:" (sem os acentos de "até o próximo" e
+  "último"); `leitor.ler_no_chat(..., espacos=True)` lê os espaços entre "6h", "2min" e
+  "28s". O print do dono é `testes\amostras\uar_tempo_chat.png` (o chat em 4 x 0,8187).
+- Notificações: o clique (NIN_BALLOONUSERCLICK) abre a aba da notificação. Ao fechar o
+  painel, ele espera uns segundos escondido antes de apagar o ícone, senão a
+  notificação do resumo some junto.
 
 ## Vender jogando sem dica, notificações, atualizar sozinho e o modo exploração (20/12/2026, v5.3)
 

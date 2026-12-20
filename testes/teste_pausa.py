@@ -18,8 +18,9 @@
    rodada ao ver ovo, e, fora das pastures, um /home por venda até voltar (depois de
    reiniciar, o /home demora a funcionar), sem nunca parar por isso.
 6. O /sts enquanto você joga: só com a opção marcada, numa pausa sua (sem tecla nem
-   clique), sem menu nem chat aberto; com VIP, traz Magikarps pelo /pc; sem VIP, sem
-   Magikarp para vender, aguarda e confere de novo de 5 em 5 min. Nunca o /carteira, a
+   clique), sem menu nem chat aberto, só com VIP: traz Magikarps pelo /pc; sem Magikarp
+   para vender, aguarda e confere de novo de 5 em 5 min. A venda que você faz à mão (a
+   confirmação do /sts aberta e fechada) o bot percebe e segue. Nunca o /carteira, a
    coleta nem o /home. O /sts que não abre (uma tecla sua no meio) não conta para parar
    o bot. O chat aberto (desenhado) é reconhecido, e nenhuma imagem real é confundida.
    Com você no jogo, limpar_tela não aperta Esc fora dos menus do bot.
@@ -42,6 +43,12 @@ sys.path.insert(0, str(PASTA))
 from PIL import Image, ImageDraw, ImageFilter  # noqa: E402
 
 import coletor  # noqa: E402
+import reinicio  # noqa: E402
+# o reinicios.csv dos testes, não o de verdade
+reinicio.ARQUIVO = Path(__file__).resolve().parent / "saida" / "reinicios_teste.csv"
+reinicio.ARQUIVO.parent.mkdir(exist_ok=True)
+# a depuração dos testes: ao ligar, o bot apaga as imagens velhas da pasta dele
+coletor.DEPURACAO = reinicio.ARQUIVO.parent / "depuracao_teste"
 import fundo  # noqa: E402
 import gravador  # noqa: E402
 import leitor  # noqa: E402
@@ -497,6 +504,7 @@ def laco(so_vender, segundos=1.5, olhadas=()):
         bot.vendedor.proxima = time.time() + 3600
 
     bot.conferir_carteira = carteira
+    bot.conferir_reinicio = lambda: setattr(bot, "proxima_uar", time.time() + 3600)
     bot.vendedor.tentar = vender
     bot.vendedor.proxima = 0.0
     bot.rodada = lambda: feito.append("coleta")
@@ -566,6 +574,7 @@ def laco_no_spawn(mundo, segundos, venda_a_cada, voltar_a_cada):
         bot.vendedor.proxima = time.time() + venda_a_cada
 
     bot.conferir_carteira = carteira
+    bot.conferir_reinicio = lambda: setattr(bot, "proxima_uar", time.time() + 3600)
     bot.vendedor.tentar = vender
     bot.vendedor.tem_vaga = False
     bot.vendedor.proxima = time.time() + venda_a_cada
@@ -667,6 +676,7 @@ def laco_jogando(vender_jogando=True, vip=True, segundos=1.5, parado=10.0, tela_
 
     vendedor_sem_candidato = 0.05
     bot.conferir_carteira = lambda: feito.append("carteira")
+    bot.conferir_reinicio = lambda: setattr(bot, "proxima_uar", time.time() + 3600)
     bot.rodada = lambda: feito.append("coleta")
     bot.tentar_voltar = lambda: feito.append("home")
     bot.reabastecer = reabastecer
@@ -675,7 +685,8 @@ def laco_jogando(vender_jogando=True, vip=True, segundos=1.5, parado=10.0, tela_
     v.ultima_venda = 0.0
     imagem = tela_do_jogo or mundo_real
     copias = (fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo,
-              fundo.parado_ha, fundo.ver, visao.mira_visivel)
+              fundo.parado_ha, fundo.ver, visao.mira_visivel, fundo.olhar)
+    fundo.olhar = lambda: imagem
     fundo.motivo_para_esperar = lambda: None if fundo.com_voce() else fundo.EM_USO
     fundo.pausa_ao_perder_foco = lambda: False
     fundo.soltar_tudo = lambda todas=False: None
@@ -687,7 +698,7 @@ def laco_jogando(vender_jogando=True, vip=True, segundos=1.5, parado=10.0, tela_
         bot._executar()
     finally:
         (fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo,
-         fundo.parado_ha, fundo.ver, visao.mira_visivel) = copias
+         fundo.parado_ha, fundo.ver, visao.mira_visivel, fundo.olhar) = copias
     return bot, feito
 
 
@@ -698,13 +709,8 @@ bot, feito = laco_jogando(vendas=(True,))
 confere(feito == ["sts", "pc"] and bot.motivo_parada is None,
         f"com a opção e VIP: vende e traz pelo /pc, sem /carteira, coleta nem /home ({feito})")
 bot, feito = laco_jogando(vip=False, vendas=(True,))
-confere(feito == ["sts"], f"sem VIP: vende o do time e não vai ao PC ({feito})")
-bot, feito = laco_jogando(vip=False, vendas=(None,))
-confere(feito == ["sts"] and bot.aguardando_magikarps
-        and bot.proxima_com_voce - time.time() > coletor.SEM_MAGIKARP_JOGANDO - 10
-        and "aguardando novos Magikarps" in bot.estado,
-        f"sem VIP e sem Magikarp para vender: aguarda e confere de novo em "
-        f"{coletor.SEM_MAGIKARP_JOGANDO // 60} min ({feito}; {bot.estado!r})")
+confere(feito == [] and "usando o Minecraft" in bot.estado,
+        f"sem VIP, o /sts enquanto você joga não vale: só espera ({feito}; {bot.estado!r})")
 bot, feito = laco_jogando(vendas=(False,))
 confere(feito[:3] == ["sts", "pc", "sts"],
         f"com VIP e sem Magikarp no time, com vaga: busca no PC e volta ao /sts ({feito})")
@@ -726,6 +732,54 @@ confere(feito.count("sts") == coletor.FALHAS_JOGANDO and bot.vendedor.falhas == 
         and bot.proxima_com_voce - time.time() > coletor.vendedor.TENTAR_DE_NOVO - 10,
         f"o /sts que não abre com você jogando não conta para parar: depois de "
         f"{coletor.FALHAS_JOGANDO}, espera 3 min ({feito})")
+
+# a venda que você faz à mão: a confirmação do /sts aberta (sem o bot) e depois fechada
+import vendedor  # noqa: E402
+CONFIRMACAO = Image.open(PASTA / "testes" / "amostras" / "sts_confirmacao.png").convert("RGB")
+confere(vendedor.confirmacao_aberta(CONFIRMACAO) and not vendedor.confirmacao_aberta(STS)
+        and not vendedor.confirmacao_aberta(mundo_real),
+        "a confirmação do /sts é reconhecida só pela imagem (e o /sts normal e o mundo, não)")
+bot = coletor.Bot(False, respiro=0, vender_jogando=True)
+v = bot.vendedor
+v.ultima_venda = time.time() - 100
+bot.vigiar_venda_sua(CONFIRMACAO)
+bot.vigiar_venda_sua(CONFIRMACAO)
+vista = bot.confirmacao_sua
+bot.vigiar_venda_sua(mundo_real)
+confere(vista and abs(v.ultima_venda - vista) < 0.01 and bot.trazer_na_pausa
+        and bot.vendas_suas == 1 and v.liberada() > time.time() + 100,
+        "a sua venda à mão: o bot segue o ritmo dela (a próxima 2:05 depois) e traz outro "
+        "Magikarp pelo /pc")
+bot.vigiar_venda_sua(CONFIRMACAO)
+bot.vigiar_venda_sua(mundo_real)
+confere(bot.vendas_suas == 1, "a confirmação de novo logo depois de uma venda: não conta")
+feito = []
+copias = (fundo.parado_ha, fundo.ver, visao.mira_visivel)
+fundo.parado_ha, fundo.ver, visao.mira_visivel = (lambda: 10.0), (lambda: mundo_real), (lambda im: True)
+bot.reabastecer = lambda guardar=(): feito.append("pc") or 1
+v.tentar = lambda: feito.append("sts")
+try:
+    bot.vender_com_voce()
+    bot.vender_com_voce()
+finally:
+    fundo.parado_ha, fundo.ver, visao.mira_visivel = copias
+confere(feito == ["pc"] and not bot.trazer_na_pausa,
+        f"numa pausa sua, traz pelo /pc o Magikarp da sua venda, uma vez, sem abrir o /sts "
+        f"antes da hora ({feito})")
+# a recusa do /sts com você jogando (uma venda sua que o bot não viu) não conta para parar
+bot = coletor.Bot(False, respiro=0, vender_jogando=True)
+v = bot.vendedor
+
+
+def recusada():
+    v.nao_confirmadas += 1
+    v.vendeu = v.tem_vaga = False
+    return None
+
+
+v.tentar = recusada
+bot._vender_com_voce()
+confere(v.nao_confirmadas == 0, "com você jogando, a venda recusada não conta para parar")
 
 # limpar_tela com você no jogo: sem mira e sem menu do bot, nada de Esc; a pausa é sua
 teclas = []
@@ -831,6 +885,7 @@ def laco_pausado(retomar_em=None, segundos=1.5):
     bot = coletor.Bot(False, respiro=0)
     feito = []
     bot.conferir_carteira = lambda: feito.append("carteira")
+    bot.conferir_reinicio = lambda: setattr(bot, "proxima_uar", time.time() + 3600)
     bot.rodada = lambda: feito.append("coleta")
 
     def vender():
@@ -912,6 +967,71 @@ confere(erros == 0 and "/sts" in feito and "VENDEU" not in feito
         f"testar a configuração com tudo certo: o /sts, o PC e as caixas 1, 2 e a de "
         f"guardar, contando os Magikarps ({pc.estoque}), sem vender ({feito})")
 pc.estoque.clear()
+
+import tempfile  # noqa: E402
+
+# a limpeza ao ligar: as imagens da depuração e as paradas com mais de 7 dias vão embora
+import os  # noqa: E402
+limpeza = Path(tempfile.mkdtemp(prefix="carsex_limpeza_"))
+gravacao_real = gravador.PASTA
+gravador.usar_pasta(limpeza / "gravacao")
+velho = time.time() - 8 * 86400
+for nome in ("velha.png", "nova.png"):
+    (limpeza / "depuracao").mkdir(exist_ok=True)
+    (limpeza / "depuracao" / nome).write_bytes(b"x" * 1000)
+for nome in ("2026-12-01 parada velha", "2026-12-19 parada nova"):
+    (gravador.PARADAS / nome).mkdir(parents=True)
+    (gravador.PARADAS / nome / "resumo.txt").write_text("x")
+os.utime(limpeza / "depuracao" / "velha.png", (velho, velho))
+os.utime(gravador.PARADAS / "2026-12-01 parada velha", (velho, velho))
+try:
+    feito = gravador.limpar_antigos(limpeza / "depuracao")
+    sobrou = sorted(p.name for p in (limpeza / "depuracao").iterdir()) + sorted(
+        p.name for p in gravador.PARADAS.iterdir())
+finally:
+    gravador.usar_pasta(gravacao_real)
+    shutil.rmtree(limpeza, ignore_errors=True)
+confere(feito[:2] == (1, 1) and sobrou == ["nova.png", "2026-12-19 parada nova"],
+        f"ao ligar, apaga a depuração e as paradas com mais de 7 dias ({feito}; sobrou {sobrou})")
+
+# o reinício do servidor: o /uar tempo anotado em reinicios.csv (num arquivo de teste), a
+# próxima leitura (mais perto, mais vezes) e o que os reinícios anotados mostram
+pasta = Path(tempfile.mkdtemp(prefix="carsex_reinicio_"))
+arquivo_real = reinicio.ARQUIVO
+reinicio.ARQUIVO = pasta / "reinicios.csv"
+consultar_real = reinicio.consultar
+try:
+    bot = coletor.Bot(False, respiro=0)
+    respostas = [(6 * 3600 + 2 * 60 + 28, 3600 + 25 * 60 + 49), None, (20 * 60, 5 * 3600)]
+    reinicio.consultar = lambda esperar=None: respostas.pop(0)
+    agora = time.time()
+    bot.conferir_reinicio()
+    longe = (round((bot.reinicio_em - agora) / 60), round((bot.proxima_uar - agora) / 60))
+    bot.conferir_reinicio()
+    sem_ler = (bot.falhas_uar, round((bot.proxima_uar - time.time()) / 60))
+    bot.conferir_reinicio()
+    perto = round((bot.proxima_uar - time.time()) / 60)
+    bot.notar_reinicio("sts desativado")
+    anotadas = [evento for _, evento, _, _ in reinicio.linhas()]
+    confere(longe == (362, 30) and sem_ler == (1, 5) and perto == 5
+            and anotadas == ["uar", "uar", "sts desativado"],
+            f"o /uar tempo: o reinício às +6h, a próxima leitura em 30 min ({longe}); sem "
+            f"ler, de novo em 5 min ({sem_ler}); perto do reinício, a cada 5 min ({perto}); "
+            f"tudo anotado ({anotadas})")
+    # reinícios de dias diferentes, às 04:00 e às 16:00: um intervalo fixo de 12 h
+    reinicio.ARQUIVO.unlink()
+    base = time.mktime(time.strptime("18/12/2026 04:00:00", "%d/%m/%Y %H:%M:%S"))
+    for k in range(4):
+        reinicio.anotar("uar", base + (k + 1) * 12 * 3600, base + k * 12 * 3600,
+                        quando=base + k * 12 * 3600 + 3600)
+    texto = reinicio.estimativa()
+    confere(len(reinicio.reinicios()) == 5 and "18/12 04:00" in texto and "12h" in texto
+            and "parece fixo" in texto,
+            f"os reinícios anotados: os horários e o intervalo ({texto})")
+finally:
+    reinicio.consultar = consultar_real
+    reinicio.ARQUIVO = arquivo_real
+    shutil.rmtree(pasta, ignore_errors=True)
 
 print()
 print("TUDO CERTO" if not falhas else f"{len(falhas)} FALHA(S)")

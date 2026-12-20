@@ -114,6 +114,35 @@ for _ in range(30):
 confere(not novo.exists(), "ao abrir, o carsex_novo.exe que sobrou é apagado")
 shutil.rmtree(pasta, ignore_errors=True)
 
+# ----- 2b. a notificação clicada e o abrir com o Windows -----
+
+print("2b. a notificação clicada e o abrir com o Windows")
+import queue  # noqa: E402
+
+icone = bandeja.Bandeja.__new__(bandeja.Bandeja)  # sem a janela nem o ícone de verdade
+icone.pedidos, icone.hwnd, icone.aba_do_balao = queue.Queue(), None, "registro"
+icone._mensagem(0, bandeja.WM_BANDEJA, 0, bandeja.NIN_BALLOONUSERCLICK)
+icone.aba_do_balao = None
+icone._mensagem(0, bandeja.WM_BANDEJA, 0, bandeja.NIN_BALLOONUSERCLICK)
+pedidos = [icone.pedidos.get_nowait() for _ in range(icone.pedidos.qsize())]
+confere(pedidos == ["abrir:registro", "abrir"],
+        f"clicada, a notificação abre o painel na aba dela ({pedidos})")
+# numa chave de teste, não na do Windows de verdade
+run, nome = bandeja.RUN, bandeja.NOME_NO_RUN
+bandeja.RUN, bandeja.NOME_NO_RUN = r"Software\carsex_teste", "carsex_teste"
+import winreg  # noqa: E402
+winreg.CreateKey(winreg.HKEY_CURRENT_USER, bandeja.RUN).Close()
+try:
+    ligado = bandeja.abrir_com_windows(True) and bandeja.abre_com_windows()
+    desligado = bandeja.abrir_com_windows(False) and bandeja.abre_com_windows()
+    de_novo = bandeja.abrir_com_windows(False)
+finally:
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, bandeja.RUN)
+    bandeja.RUN, bandeja.NOME_NO_RUN = run, nome
+confere(ligado == bandeja.comando_de_abrir() and "--minimizado" in ligado
+        and "--ligar" not in ligado and desligado is None and de_novo,
+        f"abrir com o Windows: perto do relógio e sem ligar ({ligado}); desligado, some")
+
 # ----- 3. o aviso na tela não se mexe à toa -----
 
 print("3. o aviso na tela")
