@@ -7,7 +7,9 @@ no jogo e que o primeiro comando é o /carteira, lido e mostrado no painel), des
 meio de uma "coleta", liga com você "no jogo", você sai dele, volta, escolhe
 "Instantâneo" para voltar a agir (o bot age logo que você sai, e a escolha fica
 guardada), marca "só vender" e "vender também os 100%" e desliga e religa a chave VIP
-(valem no bot ligado), troca o tema e fecha. Com --escondido, roda sem mostrar a janela. As fotos da janela e o
+(valem no bot ligado); sem VIP e só vendendo, o aviso de ficar de frente para o PC
+(confirmado e cancelado); os nomes das homes; o modo desenvolvedor (a janela escondida e
+um pedido atendido pelo bot), troca o tema e fecha. Com --escondido, roda sem mostrar a janela. As fotos da janela e o
 registro do teste ficam em testes\\saida. O vendas.csv só é lido, e a escolha do tempo
 vai para um arquivo do teste, não para o seu.
 """
@@ -252,18 +254,78 @@ def passo5(_):
     resultados.append(ok)
     relatar(f"{'ok' if ok else 'FALHOU'}: só vender e vender os 100% no bot ligado: "
             f"{p.bot.so_vender}, {p.bot.vendedor.vender_100}; guardado {guardado}")
+    # sem VIP e só vendendo, o painel avisa que o personagem fica de frente para o PC:
+    # cancelado, nada muda
+    avisos = []
+    p._confirmar_frente_do_pc = lambda: avisos.append("cancelado") or False
+    p.chave_vip.trocar()
+    ok = (avisos == ["cancelado"] and p.vip.get() and p.bot.vip
+          and painel._preferencias().get("vip") is not False)
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: só vendendo, desligar o VIP mostra o aviso; "
+            f"cancelado, o VIP fica ligado ({p.vip.get()}, {p.bot.vip})")
+    p._confirmar_frente_do_pc = lambda: avisos.append("confirmado") or True
     # a chave VIP: desligada, o bot deixa o /pc; religada, tenta o /pc de novo
     p.bot.comando_pc, p.bot.falhas_do_comando = False, 2  # o /pc tinha falhado
     p.chave_vip.trocar()
     desligada = (p.bot.vip, painel._preferencias().get("vip"), p.dica_vip.cget("text"))
+    # sem VIP, desmarcar e marcar de novo o só vender: o aviso (cancelado, fica desmarcado)
+    p.so_vender.set(False)
+    p._mudou_so_vender()
+    p._confirmar_frente_do_pc = lambda: avisos.append("cancelado") or False
+    p.so_vender.set(True)
+    p._mudou_so_vender()
+    cancelado = (p.so_vender.get(), p.bot.so_vender, "ao lado" in p.dica_vip.cget("text"))
+    p._confirmar_frente_do_pc = lambda: avisos.append("confirmado") or True
+    p.so_vender.set(True)
+    p._mudou_so_vender()
+    ok = (avisos == ["cancelado", "confirmado", "cancelado", "confirmado"]
+          and cancelado == (False, False, True) and p.bot.so_vender
+          and "na frente" in p.dica_vip.cget("text"))
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: sem VIP, marcar só vender mostra o aviso: "
+            f"cancelado {cancelado}, confirmado {p.bot.so_vender} ({p.dica_vip.cget('text')!r})")
     p.chave_vip.trocar()
-    ok = (desligada[:2] == (False, False) and "ao lado" in desligada[2]
+    ok = (desligada[:2] == (False, False) and "na frente" in desligada[2]
           and p.bot.vip is True and painel._preferencias().get("vip") is True
           and p.bot.comando_pc is None and p.bot.falhas_do_comando == 0)
     resultados.append(ok)
     relatar(f"{'ok' if ok else 'FALHOU'}: a chave VIP no bot ligado: desligada {desligada}, "
             f"religada {p.bot.vip} (o /pc de novo: {p.bot.comando_pc}, "
             f"{p.bot.falhas_do_comando})")
+    # os nomes das homes: valem no bot ligado e ficam guardados; vazio, o padrão
+    nome, _, _ = p.homes["home_pastures"]
+    nome.set("/home fazenda")
+    p._mudou_home("home_pastures")
+    p.homes["home_pc"][0].set("  maquina ")
+    p._mudou_home("home_pc")
+    mudadas = (p.bot.voltar_cmd, p.bot.pc_cmd, nome.get(), painel._preferencias().get("home_pc"))
+    nome.set("")
+    p._mudou_home("home_pastures")
+    ok = (mudadas == ("/home fazenda", "/home maquina", "fazenda", "maquina")
+          and p.bot.voltar_cmd == "/home breed" and nome.get() == "breed"
+          and painel._preferencias().get("home_pastures") == "breed")
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: as homes no bot ligado: {mudadas}; vazia, volta a "
+            f"{p.bot.voltar_cmd}")
+    # o modo desenvolvedor: a janela escondida (Ctrl+Shift+clique na bolinha)
+    ligado = bool(p.bolinha.bind("<Control-Shift-Button-1>"))
+    if ESCONDIDO:
+        # a janela nunca apareceu: o Tk não entrega cliques a ela; vale a ligação
+        p.abrir_desenvolvedor()
+    else:
+        p.bolinha.event_generate("<ButtonPress-1>", x=8, y=8, state=0x5, when="now")
+    raiz.update()
+    ok = ligado and p.desenvolvedor is not None and p.desenvolvedor.winfo_exists()
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: Ctrl+Shift+clique na bolinha abre o modo "
+            f"desenvolvedor")
+    if ESCONDIDO and p.desenvolvedor is not None:
+        p.desenvolvedor.withdraw()
+    elif p.desenvolvedor is not None:
+        raiz.update()
+        captura.capturar(int(p.desenvolvedor.wm_frame(), 16)).save(
+            SAIDA / "painel_9_desenvolvedor.png")
     # o tema escuro: fica guardado, e o botão passa a oferecer o claro
     p._trocar_tema()
     ok = (painel._preferencias().get("tema") == "escuro"
@@ -281,9 +343,20 @@ def passo5(_):
         ok = segundos < 2.5
         resultados.append(ok)
         relatar(f"{'ok' if ok else 'FALHOU'}: o bot voltou a agir {segundos:.1f} s depois de "
-                f"você sair do jogo: {p.situacao.cget('text')!r}; fechando a janela")
-        resultados.append(("fechar", time.time()))
-        p.fechar()
+                f"você sair do jogo: {p.situacao.cget('text')!r}; pedido no modo "
+                f"desenvolvedor: olhar as pastures")
+        p.pedir("olhar")
+
+        def atendido(segundos):
+            texto = painel.REGISTRO.read_text(encoding="utf-8")
+            ok = "modo desenvolvedor: olhar" in texto and "vejo 4 ninhos" in texto
+            resultados.append(ok)
+            relatar(f"{'ok' if ok else 'FALHOU'}: o bot atendeu o pedido em {segundos:.1f} s; "
+                    f"fechando a janela")
+            resultados.append(("fechar", time.time()))
+            p.fechar()
+        esperar_ate(lambda: "vejo " in painel.REGISTRO.read_text(encoding="utf-8"), 10,
+                    atendido)
     esperar_ate(lambda: not p.situacao.cget("text").startswith("Esperando"), 10, agiu)
 
 

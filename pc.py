@@ -1,8 +1,8 @@
 """Traz Magikarps das Box 1, 2 e 3 do PC para os slots vazios do time.
 
 O bot só mexe nas caixas chamadas "Box 1", "Box 2" e "Box 3" (as três primeiras do
-PC, com os nomes de fábrica): pega da Box 1 e passa para a 2 e a 3 quando a anterior
-acaba. Ao abrir o PC, ele lê o título da caixa e passa pelas setas até achar a que
+PC, com os nomes de fábrica; com o jogo em português, "Pasta 1", "Pasta 2" e "Pasta 3"):
+pega da Box 1 e passa para a 2 e a 3 quando a anterior acaba. Ao abrir o PC, ele lê o título da caixa e passa pelas setas até achar a que
 quer, no máximo 53 vezes; sem achar, nada muda de lugar e o bot para, avisando que a
 configuração das boxes está incorreta. Na primeira vez em cada ligada, confere que as
 três existem. O PC abre na caixa em que ficou da última vez: se for uma de outro nome
@@ -20,6 +20,11 @@ a opção do painel de vender também os 100%).
 
 As posições foram medidas na tela de referência (área do jogo 1920x1009,
 interface 4) e tela.py as converte para a tela atual.
+
+Os textos do PC ("Party", "Box 1", "Release") mudam com o idioma do jogo. O bot conhece
+o inglês (ref_*.png, tirados do jogo) e o português (ref_*_pt.png: "Equipe", "Pasta 1",
+"Soltar", desenhados com a fonte do PC, a Unifont em negrito, do mesmo jeito que o
+Cobblemon: o mesmo desenho dá os ref_*.png em inglês pixel a pixel).
 """
 
 import math
@@ -49,7 +54,8 @@ SONDAR = 3
 ESPERAR_VAGA = 6
 CONFIGURACAO = ("a configuração das boxes está incorreta: não achei a caixa \"Box {n}\" no PC "
                 "(passei de caixa {p} vezes). Confira se o seu PC tem as caixas \"Box 1\", "
-                "\"Box 2\" e \"Box 3\", com esses nomes, e ligue o bot de novo")
+                "\"Box 2\" e \"Box 3\" (com o jogo em português, \"Pasta 1\", \"Pasta 2\" "
+                "e \"Pasta 3\"), com esses nomes, e ligue o bot de novo")
 LONGE = (1900, 600)  # fora do PC, para o cursor não ficar em cima de nada
 
 # textos brancos do PC (outra fonte): região e imagem de referência
@@ -62,6 +68,13 @@ TEXTOS = {
     "release": (1430, 716, 1552, 742),   # botão que aparece ao segurar um Pokémon
 }
 BRANCO = (252, 252, 252)
+# os idiomas do jogo que o bot conhece: o sufixo dos ref_*.png (o "Magikarp" é igual nos dois)
+IDIOMAS = ("", "_pt")
+# em outro idioma o texto tem outra largura: o bot não sabe se o PC o alinha pela
+# esquerda, pelo centro ou pela direita, e confere os três, com até este tanto de
+# pixels da tela de referência para cada lado
+FOLGA_IDIOMA = 2
+_ultimo = {}  # texto -> a posição em que ele bateu da última vez (o idioma do jogo)
 
 
 def _medidas(imagem=None):
@@ -85,7 +98,7 @@ def _longe(t):
     return x * t.escala, t.no_menu(*LONGE, tela.PC)[1]
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=16)
 def _referencia(nome):
     """A imagem de referência do texto, como linhas de True/False."""
     imagem = Image.open(lugares.RECURSOS / f"ref_{nome}.png")
@@ -93,16 +106,47 @@ def _referencia(nome):
     return [[bool(pixels[x, y]) for x in range(imagem.width)] for y in range(imagem.height)]
 
 
-@lru_cache(maxsize=64)
-def _modelo(nome, escala, dx, dy):
-    """Onde e como o texto `nome` aparece na tela: (x, y, linhas).
+def _tinta(referencia):
+    """(primeira coluna com pixel branco, quantas colunas até a última)."""
+    colunas = [x for x in range(len(referencia[0])) if any(linha[x] for linha in referencia)]
+    return colunas[0], colunas[-1] - colunas[0] + 1
+
+
+@lru_cache(maxsize=None)
+def _posicoes(nome):
+    """Onde procurar o texto `nome`, na tela de referência: [(arquivo, x, y)].
+
+    Primeiro o inglês, no lugar medido; depois os outros idiomas, alinhados com ele
+    pela esquerda, pelo centro e pela direita."""
+    x0, y0 = TEXTOS[nome][:2]
+    posicoes = [(nome, x0, y0)]
+    esquerda, largura = _tinta(_referencia(nome))
+    for sufixo in IDIOMAS[1:]:
+        arquivo = nome + sufixo
+        if not (lugares.RECURSOS / f"ref_{arquivo}.png").exists():
+            continue
+        esquerda_outro, largura_outro = _tinta(_referencia(arquivo))
+        base = x0 + esquerda - esquerda_outro
+        for alinhado in (base, base + (largura - largura_outro) // 2,
+                         base + largura - largura_outro):
+            for folga in range(-FOLGA_IDIOMA, FOLGA_IDIOMA + 1):
+                if (arquivo, alinhado + folga, y0) not in posicoes:
+                    posicoes.append((arquivo, alinhado + folga, y0))
+    return posicoes
+
+
+@lru_cache(maxsize=512)
+def _modelo(arquivo, x0, y0, escala, dx, dy):
+    """Onde e como o texto do ref_`arquivo`.png, com o canto em (x0, y0) na tela de
+    referência, aparece na tela: (x, y, linhas).
 
     Cada pixel das linhas é True (branco), False (não) ou None: pixel que cai bem
     na divisa entre dois pixels da fonte, que pode sair de qualquer jeito e não
     conta.
     """
-    x0, y0, x1, y1 = TEXTOS[nome]
-    referencia = _referencia(nome)
+    referencia = _referencia(arquivo)
+    x1 = x0 + len(referencia[0])
+    y1 = y0 + len(referencia)
     if escala == tela.REF_ESCALA and dx == dy == 0:
         return x0, y0, referencia  # a tela de referência: a imagem como foi medida
     # cada pixel da fonte do PC tem meio pixel de interface (2x2 na referência)
@@ -129,9 +173,22 @@ def _modelo(nome, escala, dx, dy):
 
 
 def _texto(imagem, nome):
-    """True se o texto de referência está no lugar dele (até 2% de diferença)."""
+    """True se o texto de referência está no lugar dele (até 2% de diferença), em
+    algum dos idiomas que o bot conhece."""
     t = tela.medidas(*imagem.size)
-    x0, y0, modelo = _modelo(nome, t.escala, *t.desvio(tela.PC))
+    desvio = t.desvio(tela.PC)
+    posicoes = _posicoes(nome)
+    if nome in _ultimo:
+        posicoes = [_ultimo[nome]] + [p for p in posicoes if p != _ultimo[nome]]
+    for posicao in posicoes:
+        if _bate(imagem, _modelo(*posicao, t.escala, *desvio)):
+            _ultimo[nome] = posicao
+            return True
+    return False
+
+
+def _bate(imagem, onde):
+    x0, y0, modelo = onde
     pixels = imagem.crop((x0, y0, x0 + len(modelo[0]), y0 + len(modelo))).load()
     diferentes = esperados = 0
     for y, linha in enumerate(modelo):

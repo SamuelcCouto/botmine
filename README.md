@@ -40,7 +40,9 @@ Configurações do painel. Venda não tem volta.
 
 O bot abre o PC com o `/pc`, que no servidor é do VIP. Sem VIP, desligue a chave "VIP"
 nas Configurações do painel e coloque um bloco de PC colado nas pastures, como explica o
-`LEIA-ME.txt`.
+`LEIA-ME.txt`. Com "Só vender" e sem VIP, deixe o personagem parado de frente para um PC
+e marque ali a home `pc` (`/sethome pc`): o bot volta para lá se o servidor mandar todo
+mundo para o spawn. Os nomes das homes mudam nas Configurações.
 
 ## Para quem mexe no código
 

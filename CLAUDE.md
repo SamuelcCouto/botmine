@@ -36,18 +36,30 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   a ver as pastures, e nunca para por isso: "vender e tentar voltar, sem spammar" (o
   dono, na v4.5). Depois de reiniciar, o servidor demora um tempo indefinido para o
   `/home` funcionar (responde "Teleportando..." e não teleporta).
+- Os nomes das homes mudam no painel (Configurações > Homes): a de frente para as
+  pastures ("breed") e a de frente para o PC ("pc"). Cada jogador marca as suas (o dono
+  ensina "/home breed" e "/home pc"; alguém pode usar "/home fazenda").
 - Perto de reiniciar, o servidor desativa o `/sts` ("O comando /sts está desativado no
   momento.") e depois manda todos para o spawn. Isso não é falha: o bot segue coletando
   os ovos, tenta o `/sts` de novo a cada 3 min e, de volta do spawn pelo `/home breed`,
   na hora.
 - O bot só mexe nas caixas "Box 1", "Box 2" e "Box 3" do PC (pega da 1; a 2 e a 3 quando
-  a anterior acaba). Sem achar uma delas em 53 passadas de caixa, desliga avisando que a
+  a anterior acaba). Com o jogo em português, as mesmas caixas se chamam "Pasta 1" a
+  "Pasta 3", e o painel do time, "Equipe": o bot conhece os dois idiomas. Sem achar uma delas em 53 passadas de caixa, desliga avisando que a
   configuração das boxes está incorreta e pede para conferir se as 3 existem.
 - A chave "VIP" do painel (começa ligada; o dono tem VIP) separa o que é de VIP e de
   jogador casual, para features futuras. Ligada, o PC abre primeiro pelo `/pc` (que no
   servidor é do VIP) e, só se ele não abrir, por um bloco de PC colado nas pastures, na
   fileira delas: à direita da 4ª e/ou à esquerda da 1ª. Desligada, o bot nem tenta o
   `/pc` e vai direto ao bloco. Clique direito no bloco abre a mesma tela do `/pc`.
+- "Só vender" sem VIP: o jogador fica parado de frente para um PC, e o bot abre o PC
+  com o botão direito, sem andar. Marcar essa combinação no painel mostra um aviso disso
+  (Cancelar desfaz). Se esse PC não abrir (o servidor mandou para o spawn), o bot usa o
+  `/home pc`, que o deixa de frente para o PC (o primeiro na hora; no máximo 1 a cada
+  90 s; não depois de você jogar há menos de 5 min), e tenta de novo. O dono pediu clique
+  esquerdo no PC; o bot usa o direito, que é o que abre o PC (o esquerdo bate no bloco).
+- O painel tem um modo só para o dono testar, que é segredo: não o citar no CHANGELOG,
+  no README, no LEIA-ME, nas notas das releases nem em nada que os jogadores leiam.
 
 ## Como usar
 - Dois cliques em `carsex.pyw` ou no atalho "Abrir carsex", na área de trabalho, abrem o
@@ -62,9 +74,10 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
     "Voltar a agir depois que você sai do jogo" (Instantâneo, 10 s, 15 s, 30 s, 1 min;
     sem escolher, 1 min): o tempo sem você no jogo (e depois de Ligar) até o bot mexer
     nele. A chave "VIP". "Só vender, sem coletar os ovos": não coleta, não anda, não usa
-    o `/home breed`; vende e traz das Box 1 a 3 só pelo `/pc` (sem VIP, não abre o PC).
-    "Vender também os Magikarps 100%". E "Salvar gravação", que guarda o que houve nos
-    últimos minutos. As Box 1 a 3 valem sempre.
+    o `/home breed`; vende e traz das Box 1 a 3 pelo `/pc` ou, sem VIP, pelo PC da
+    frente (e o `/home pc`). "Vender também os Magikarps 100%". Homes: os nomes da de
+    frente para as pastures e da de frente para o PC. E "Salvar gravação", que guarda o
+    que houve nos últimos minutos. As Box 1 a 3 valem sempre.
   - Registro: só o que o bot escreve.
 - `pythonw carsex.pyw --ligar` abre o painel já ligado (para religar sem clicar; o
   `--so-vendendo` das versões antigas é aceito e não faz nada). Com `--minimizado`, ele
@@ -104,9 +117,10 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 - `carsex.pyw`: os dois cliques que abrem o painel.
 - `README.md`: a página do GitHub (baixar, atualizar, desenvolver, publicar uma versão).
   `CHANGELOG.md`: o que mudou em cada versão.
-- `painel.py`: a janela (abas, temas, a chave VIP) e os indicadores. `coletor.py`: o
-  laço (o /carteira, coleta, a olhada a cada 5 s, venda, PC; o PC ao lado das pastures;
-  fora delas, o `/home breed` depois de cada venda). `carteira.py`: o /carteira
+- `painel.py`: a janela (abas, temas, a chave VIP, as homes) e os
+  indicadores. `coletor.py`: o laço (o /carteira, coleta, a olhada a cada 5 s, venda,
+  PC; o PC ao lado das pastures; fora delas, o `/home breed` depois de cada venda; só
+  vendendo sem VIP, o PC da frente e o `/home pc`). `carteira.py`: o /carteira
   (manda e lê as moedas no chat). `vendedor.py`: venda no /sts e as contas (vendas.csv, sessoes.csv).
   `regras.py`: o que pode ser vendido. `pc.py`: das Box 1 a 3 para o time (acha as caixas
   pelo nome). `lugares.py`: onde ficam os dados (a pasta do bot ou do exe), os recursos
@@ -127,7 +141,8 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   Dá o rendimento da última vez ligado, que o painel mostra desligado. As linhas de antes da v4 não têm a carteira: o
   bot lê as colunas pela posição.
 - `preferencias.json`: o que se escolhe no painel e fica para a próxima vez (as
-  Configurações e o tema). Sem ele: 1 min, VIP ligado, opções desmarcadas, tema claro.
+  Configurações e o tema). Sem ele: 1 min, VIP ligado, opções desmarcadas, homes
+  "breed" e "pc", tema claro.
 - `registro.txt`: tudo o que o painel mostrou (passou de 1 MB, vira `registro_antigo.txt`).
 - `gravacao/`: a caixa-preta. `eventos.txt` (cada tecla, clique, imagem e o que foi
   reconhecido, com milésimos), `fotos/` (uma por minuto, 3 h) e `paradas/` (uma pasta por
@@ -135,7 +150,8 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   dono disser que o bot parou, começar pela pasta mais nova de `paradas/`.
 - `depuracao/`: imagens de quando algo não foi reconhecido.
 - `ref_*.png`: textos do /pc usados como referência (o título das caixas: `ref_box1` a
-  `ref_box3`). `amostra_*.png` e `testes\amostras`: imagens do jogo para testar a visão.
+  `ref_box3`), tirados do jogo em inglês; `ref_*_pt.png`: os mesmos em português,
+  desenhados com a fonte do PC (veja "O PC em português" no `FLUXO.md`). `amostra_*.png` e `testes\amostras`: imagens do jogo para testar a visão.
   `bot.ico`: o ícone do ovo.
 
 ## Testes
@@ -148,7 +164,8 @@ Na pasta do bot:
   foco de quem está usando o PC), inclusive o `/carteira` como primeiro comando (com a
   resposta de verdade), a contagem da próxima venda e o `/sts` desativado, o tempo
   para voltar a agir, "só vender", "vender os 100%" e a chave VIP trocados com o bot
-  ligado, e o tema escuro.
+  ligado, o aviso do "só vender" sem VIP (confirmado e cancelado), os nomes das homes e o
+  tema escuro.
 - `python testes\teste_telas.py`: outras telas e escalas de interface, com imagens do jogo
   redesenhadas, e a mensagem do `/sts` desativado no chat, desenhada como o jogo desenha
   (em cada tela e tamanho do texto do chat), nas duas fontes; as mensagens laranja do
@@ -166,7 +183,8 @@ Na pasta do bot:
 - `python testes\teste_pc.py`: a busca das Box 1 a 3 (fora de ordem, faltando, 53
   passadas, o PC aberto na última caixa), o reabastecer (e a espera do slot vendido
   aparecer vazio), o `/pc` e o PC ao lado das pastures (e o "só vender", que não anda;
-  e sem VIP), o ninho da mira (também de perto, agachado, em imagens de verdade:
+  e sem VIP: o PC da frente e o `/home pc`, sem encher o chat), o PC em português
+  (`pc_*_pt.png`), os nomes das homes, o ninho da mira (também de perto, agachado, em imagens de verdade:
   `mira_agachado_*.png`) e as contas do painel, com um PC de mentira.
 - `python testes\teste_painel_jogo.py`: no jogo de verdade, e vende de verdade. Só com o
   dono de acordo.

@@ -6,7 +6,11 @@ chave VIP ligada no painel, pelo /pc (e, se ele não abrir, pelo PC ao lado das 
 sem VIP, direto pelo PC ao lado das pastures.
 Nunca vende o slot 1 (Litwick) nem shiny; 100%, só com a opção marcada no painel.
 Com a opção "só vender" do painel, não coleta nem anda: só vende e traz das Box 1 a 3
-pelo /pc (sem VIP, vende só o que está no time).
+pelo /pc ou, sem VIP, pelo PC que está na frente do personagem (parado de frente para
+ele); se esse PC não abrir (o servidor mandou para o spawn?), usa o /home pc (a home
+marcada de frente para o PC) e tenta de novo.
+
+Os nomes das homes (a das pastures, "breed", e a do PC, "pc") mudam no painel.
 
 Entre as rodadas de coleta, olha as pastures a cada 5 s, só pela imagem (sem apertar
 nada), e coleta na hora o ovo que aparecer: há ovo que choca bem rápido.
@@ -43,6 +47,7 @@ janela e ficar fora do jogo pelo tempo escolhido no painel (na hora, 10 s, 15 s,
 1 min; sem escolher, 1 min). Ao ligar, também espera esse tempo antes de mexer nele.
 """
 
+import collections
 import ctypes
 import sys
 import threading
@@ -78,7 +83,12 @@ UM_BLOCO = 1 / 1.3
 # os 4: veja Bot.alinhar)
 NINHO_SEM_LARGURA = 200
 DEPURACAO = lugares.DADOS / "depuracao"
-VOLTAR = "/home breed"       # a home marcada de frente para as 4 pastures
+VOLTAR = "/home breed"       # a home marcada de frente para as 4 pastures (sem mudar no painel)
+HOME_PASTURES = "breed"      # os nomes das homes, sem mudar no painel: de frente para as
+HOME_PC = "pc"               # 4 pastures e de frente para o PC
+# só vender, sem VIP: depois do /home pc, espera o teleporte e tenta abrir o PC estas vezes
+ESPERA_TELEPORTE = 4
+TENTATIVAS_NO_PC = 2
 SEM_OVO_SUSPEITO = 20 * 60   # sem ovo por 20 min (o normal é 2 a 5): talvez não sejam elas
 # vendo ovo, mas sem pegar nenhum por 20 min: talvez a câmera tenha virado e o bot
 # confunda outra coisa com os ninhos. O /home breed põe o personagem no lugar marcado
@@ -102,6 +112,16 @@ CORTESIA = 5 * 60
 # voltar para o jogo logo em seguida. No painel, você escolhe o tempo entre RETOMAR
 RESPIRO = 60
 RETOMAR = (0, 10, 15, 30, 60)  # segundos; 0: na hora
+
+
+def nome_de_home(texto, padrao):
+    """O nome da home escrito no painel: aceita "fazenda", "/home fazenda" ou
+    "home fazenda"; vazio, o padrão. Nomes de home não têm espaço: vale a primeira
+    palavra."""
+    palavras = (texto or "").strip().lstrip("/").split()
+    if palavras and palavras[0].lower() == "home":
+        palavras = palavras[1:]
+    return palavras[0] if palavras else padrao
 
 
 def tempo_de_retomar(segundos):
@@ -144,7 +164,8 @@ def guardar(imagem, nome):
 
 class Bot:
     def __init__(self, vender_de_verdade=False, parar=None, respiro=RESPIRO,
-                 vender_100=False, so_vender=False, vip=True):
+                 vender_100=False, so_vender=False, vip=True, home_pastures=HOME_PASTURES,
+                 home_pc=HOME_PC):
         self.parar = parar or threading.Event()  # o botão Desligar do painel
         # segundos sem você no Minecraft (e depois de ligar) até o bot mexer nele; o
         # painel muda
@@ -153,6 +174,14 @@ class Bot:
         # a chave VIP do painel: com VIP, o PC abre pelo /pc (e, se ele não abrir, pelo PC
         # ao lado das pastures); sem VIP, direto pelo PC ao lado delas. O painel muda
         self.vip = vip
+        # os nomes das homes (o painel muda): de frente para as pastures e para o PC
+        self.home_pastures = nome_de_home(home_pastures, HOME_PASTURES)
+        self.home_pc = nome_de_home(home_pc, HOME_PC)
+        self.ultima_ida_ao_pc = 0.0  # o último /home pc (só vender, sem VIP)
+        self.ida_ao_pc_agora = True  # a primeira vez que o PC da frente não abre: na hora
+        # o modo desenvolvedor do painel: ações pedidas para fazer já (veja atender)
+        self.pedidos = collections.deque()
+        self.proxima_coleta = 0.0
         self.fora_desde = None  # desde quando o bot está fora das pastures (no spawn?)
         self.voltar_agora = False  # fora das pastures: a primeira tentativa de voltar é na hora
         self.sem_ninhos = 0  # vezes seguidas em que o /home breed não trouxe as pastures de volta
@@ -178,6 +207,9 @@ class Bot:
         self.fileira = None            # (vão entre ninhos, largura de um) do último alinhar
         self.jogou_em = 0.0            # a última vez que você estava no Minecraft
         self.ligou_em = time.time()
+        # o tempo depois de ligar conta como se você tivesse acabado de jogar (o modo
+        # desenvolvedor zera)
+        self.esperar_desde = self.ligou_em
         self.no_meio = False           # no meio de uma ação (com um menu do bot aberto)
         self.desligou_em = None
         self.ovos = 0                  # ovos coletados nesta sessão
@@ -190,6 +222,20 @@ class Bot:
         self.pc_do_lado = None         # o PC que abriu da última vez: "da direita" ou "da esquerda"
         self.estado = "ligando"     # o que está fazendo agora (o painel mostra)
         self.motivo_parada = None   # por que parou sozinho, se parou
+
+    @property
+    def voltar_cmd(self):
+        """O comando da home de frente para as pastures (/home breed, sem mudar)."""
+        return f"/home {self.home_pastures}"
+
+    @property
+    def pc_cmd(self):
+        """O comando da home de frente para o PC (/home pc, sem mudar)."""
+        return f"/home {self.home_pc}"
+
+    def pedir(self, acao):
+        """O painel (modo desenvolvedor) pede uma ação: o laço faz na próxima volta."""
+        self.pedidos.append(acao)
 
     def esperar(self, segundos):
         """Espera, mas sai na hora se pedirem para desligar."""
@@ -313,7 +359,7 @@ class Bot:
                     and agora - self.ultima_volta >= SEM_PEGAR_SUSPEITO
                     and not self.jogou_ha_pouco()):
                 print(f"  vejo ovo, mas não peguei nenhum em {SEM_PEGAR_SUSPEITO // 60} min: "
-                      f"talvez a câmera tenha virado; uso o {VOLTAR}")
+                      f"talvez a câmera tenha virado; uso o {self.voltar_cmd}")
                 self.ultimo_pego = agora  # mais 20 min antes do próximo
                 self.voltar()
                 return None
@@ -324,7 +370,7 @@ class Bot:
                     and agora - self.ultima_volta >= SEM_OVO_SUSPEITO
                     and not self.jogou_ha_pouco()):
                 print(f"  {(agora - self.ultimo_ovo) / 60:.0f} min sem ovo: talvez eu não "
-                      f"esteja nas suas pastures; uso o {VOLTAR}")
+                      f"esteja nas suas pastures; uso o {self.voltar_cmd}")
                 self.voltar()
             return None
         # vai primeiro à ponta mais perto da mira e segue até a outra: anda menos
@@ -395,7 +441,7 @@ class Bot:
         self.sem_alinhar += 1
         if self.sem_alinhar >= 2 and not self.jogou_ha_pouco():
             print(f"  agachado, não vejo os 4 ninhos ({self.sem_alinhar}ª rodada seguida): "
-                  f"uso o {VOLTAR} para voltar ao lugar marcado")
+                  f"uso o {self.voltar_cmd} para voltar ao lugar marcado")
             self.sem_alinhar = 0
             self.voltar()
         return None
@@ -415,7 +461,7 @@ class Bot:
         Ao ligar, conta como se você tivesse acabado de jogar: quase sempre você
         acabou de deixar o personagem lá, ou de jogar com ele em outro lugar.
         """
-        return time.time() - max(self.jogou_em, self.ligou_em) < CORTESIA
+        return time.time() - max(self.jogou_em, self.esperar_desde) < CORTESIA
 
     def voltar(self):
         """Usa o /home breed (de frente para as pastures) e espera o teleporte.
@@ -425,12 +471,12 @@ class Bot:
         """
         self.ultima_volta = time.time()
         self.voltas += 1
-        print(f"{hora()} {VOLTAR} ({self.voltas}ª vez nesta sessão)")
+        print(f"{hora()} {self.voltar_cmd} ({self.voltas}ª vez nesta sessão)")
         if not fundo.limpar_tela():
             raise fundo.Parada(fundo.MENU_PRESO)
         fundo.tecla("t")
         time.sleep(0.6)
-        fundo.escrever(VOLTAR)
+        fundo.escrever(self.voltar_cmd)
         time.sleep(0.3)
         fundo.tecla("enter")
         imagem, ninhos = None, []
@@ -442,7 +488,7 @@ class Bot:
             if len(ninhos) == 4:
                 self.voltei()
                 return imagem, ninhos
-        gravador.evento(f"depois do {VOLTAR}: vejo {len(ninhos)} ninhos")
+        gravador.evento(f"depois do {self.voltar_cmd}: vejo {len(ninhos)} ninhos")
         return imagem, ninhos
 
     def olhar_pastures(self):
@@ -495,9 +541,9 @@ class Bot:
         self.voltar_agora = True
         gravador.evento(f"fora das pastures: vejo {vistos} ninhos")
         print(f"  não vejo as 4 pastures (vejo {vistos}): estou fora delas (no spawn?). Até "
-              f"voltar, só vendo e, depois de cada venda, uso o {VOLTAR}")
+              f"voltar, só vendo e, depois de cada venda, uso o {self.voltar_cmd}")
         if self.jogou_ha_pouco():
-            print(f"  você jogou há pouco (ou o bot acabou de ligar): o {VOLTAR} só depois "
+            print(f"  você jogou há pouco (ou o bot acabou de ligar): o {self.voltar_cmd} só depois "
                   f"de {CORTESIA // 60} min sem você no jogo")
 
     def tentar_voltar(self):
@@ -508,13 +554,13 @@ class Bot:
                                      and time.time() - self.ultima_volta < VOLTAR_A_CADA):
             return False
         self.voltar_agora = False
-        self.estado = f"tentando voltar para as pastures ({VOLTAR})"
+        self.estado = f"tentando voltar para as pastures ({self.voltar_cmd})"
         imagem, ninhos = self.voltar()
         if len(ninhos) == 4:
             return True
         self.sem_ninhos += 1
         print(f"  ainda não vejo as 4 pastures ({self.sem_ninhos}ª tentativa): uso o "
-              f"{VOLTAR} de novo depois da próxima venda")
+              f"{self.voltar_cmd} de novo depois da próxima venda")
         if self.sem_ninhos == 1:
             print("  (depois de reiniciar, o servidor demora para o /home funcionar)")
         elif self.sem_ninhos == 5:
@@ -569,13 +615,12 @@ class Bot:
 
     def reabastecer(self):
         """Traz Magikarps das Box 1, 2 e 3 do PC para o time."""
-        if not self.vip and (self.so_vender or self.fora_desde is not None):
+        if not self.vip and not self.so_vender and self.fora_desde is not None:
             # sem VIP, o PC é o ao lado das pastures, e daqui o bot não anda até ele
             if not self.avisou_sem_pc:
                 self.avisou_sem_pc = True
-                print("  sem VIP e " + ("só vendendo" if self.so_vender
-                                        else "fora das pastures")
-                      + ", não tenho como abrir o PC: vendo o que está no time")
+                print("  sem VIP e fora das pastures, não tenho como abrir o PC: vendo o "
+                      "que está no time")
             return
         self.avisou_sem_pc = False
         print(hora(), "abrindo o PC")
@@ -624,9 +669,11 @@ class Bot:
                     self.comando_pc = False
                     print("  o /pc não funciona aqui (o VIP acabou?): daqui em diante uso só "
                           "o PC ao lado das pastures")
-        if self.so_vender:
+        if self.so_vender and self.vip:
             print("  só vendendo, o PC abre só pelo /pc")
             return None
+        if self.so_vender:
+            return self.abrir_pc_da_frente()
         if self.fora_desde is not None:
             print("  longe das pastures, não tenho como chegar ao PC ao lado delas")
             return None
@@ -652,7 +699,7 @@ class Bot:
                 continue
             self.andar_de_lado(ida, UM_BLOCO)
             self.volta_do_pc = (volta, ninho)  # o reabastecer volta depois
-            imagem = self._clicar_no_pc(lado)
+            imagem = self._clicar_no_pc(f"{lado} das pastures")
             if imagem is not None:
                 self.pc_do_lado = lado
                 return imagem
@@ -672,17 +719,133 @@ class Bot:
         self.andar_de_lado(tecla, UM_BLOCO)
         self.voltar_para_o_meio(ninho)
 
-    def _clicar_no_pc(self, lado):
+    def _clicar_no_pc(self, onde):
         """Botão direito no PC que está na mira. A imagem com ele aberto, ou None."""
         fundo.clicar_direito()
         imagem = pc.esperar_abrir()
         if imagem is not None:
-            print(f"  abri o PC {lado} das pastures")
+            print(f"  abri o PC {onde}")
             return imagem
-        print(f"  o PC {lado} das pastures não abriu")
+        print(f"  o PC {onde} não abriu")
         if not fundo.limpar_tela():
             raise fundo.Parada(fundo.MENU_PRESO)
         return None
+
+    def abrir_pc_da_frente(self):
+        """Só vender, sem VIP: o personagem fica parado de frente para o PC, e o bot
+        clica nele com o botão direito. Se ele não abrir (o servidor mandou todos para o
+        spawn?), usa o /home pc, que deixa o personagem de frente para o PC, e tenta de
+        novo. A imagem com o PC aberto, ou None."""
+        imagem = self._clicar_no_pc("da sua frente")
+        if imagem is not None:
+            self.ida_ao_pc_agora = True
+            return imagem
+        if not self.ir_ao_pc():
+            return None
+        for _ in range(TENTATIVAS_NO_PC):
+            imagem = self._clicar_no_pc("da sua frente")
+            if imagem is not None:
+                self.ida_ao_pc_agora = True
+                return imagem
+        print(f"  deixe o personagem parado de frente para o PC, olhando para ele, e "
+              f"marque ali a home: /sethome {self.home_pc}")
+        return None
+
+    def ir_ao_pc(self, agora=False):
+        """Usa o /home pc e espera o teleporte. False se não usou: você jogou há pouco
+        (o personagem longe do PC pode ser de propósito) ou faz menos de VOLTAR_A_CADA
+        desde o anterior (a não ser na primeira vez, ou `agora`)."""
+        if not agora:
+            if self.jogou_ha_pouco():
+                print(f"  você jogou há pouco: o {self.pc_cmd} só depois de "
+                      f"{CORTESIA // 60} min sem você no jogo")
+                return False
+            if (not self.ida_ao_pc_agora
+                    and time.time() - self.ultima_ida_ao_pc < VOLTAR_A_CADA):
+                print(f"  uso o {self.pc_cmd} de novo depois da próxima venda")
+                return False
+        self.ida_ao_pc_agora = False
+        self.ultima_ida_ao_pc = time.time()
+        print(f"{hora()} {self.pc_cmd} (para ficar de frente para o PC)")
+        if not fundo.limpar_tela():
+            raise fundo.Parada(fundo.MENU_PRESO)
+        fundo.tecla("t")
+        time.sleep(0.6)
+        fundo.escrever(self.pc_cmd)
+        time.sleep(0.3)
+        fundo.tecla("enter")
+        self.esperar(ESPERA_TELEPORTE)
+        return True
+
+    def atender(self, acao):
+        """Uma ação pedida no modo desenvolvedor do painel, na hora, sem esperar os
+        tempos do bot. Devolve o motivo se o bot precisar parar."""
+        print(f"{hora()} modo desenvolvedor: {acao}")
+        motivo = None
+        if acao == "vender":
+            motivo = self.vender()
+        elif acao == "pc":
+            self.reabastecer()
+        elif acao == "abrir_pc":
+            imagem = self.abrir_pc()
+            try:
+                if imagem is not None:
+                    print("  o PC abriu: " + (f"caixa {pc.caixa_atual(imagem)}"
+                                              if pc.caixa_atual(imagem)
+                                              else "numa caixa que não é Box 1 a 3")
+                          + f", vagas no time: {pc.vagas_no_time(imagem) or 'nenhuma'}")
+                    pc._fechar()
+            finally:
+                self.voltar_do_pc()
+        elif acao == "coletar":
+            motivo = self.rodada()
+            self.proxima_coleta = time.time() + INTERVALO
+        elif acao == "olhar":
+            ninhos = visao.achar_ninhos(fundo.ver())
+            print(f"  vejo {len(ninhos)} ninhos" + (": " + ", ".join(
+                f"pasture {i + 1} {'com' if n['ovo'] else 'sem'} ovo"
+                for i, n in enumerate(ninhos)) if len(ninhos) == 4 else ""))
+        elif acao == "carteira":
+            self.conferir_carteira()
+        elif acao == "home_pastures":
+            imagem, ninhos = self.voltar()
+            print(f"  depois do {self.voltar_cmd}, vejo {len(ninhos)} ninhos")
+        elif acao == "home_pc":
+            self.ir_ao_pc(agora=True)
+        elif acao == "spawn":
+            if self.so_vender:
+                print("  só vendendo, o bot não olha as pastures: na próxima ida ao PC, se "
+                      "ele não abrir, usa o " + self.pc_cmd)
+            else:
+                self.fora_desde = None
+                self.sair_das_pastures(0)
+        elif acao == "esperas":
+            agora = time.time()
+            self.vendedor.proxima = min(self.vendedor.proxima, agora)
+            self.proxima_coleta = self.proximo_olhar = self.proxima_carteira = 0.0
+            self.jogou_em = self.esperar_desde = 0.0
+            self.ultima_volta = self.ultima_ida_ao_pc = 0.0
+            self.voltar_agora = self.ida_ao_pc_agora = True
+            self.vazio_de_perto.clear()
+            print("  zerei as esperas: venda, coleta, olhada, carteira, homes e o tempo "
+                  "depois de você jogar")
+        else:
+            print(f"  ação desconhecida: {acao}")
+        return motivo
+
+    def vender(self):
+        """Uma ida ao /sts e, se vendeu ou viu vaga, ao PC; fora das pastures, depois
+        tenta voltar. Devolve o motivo se o bot precisar parar."""
+        self.estado = "vendendo no /sts"
+        print(hora(), "abrindo o /sts")
+        motivo = self.vendedor.tentar()
+        if not motivo and self.vendedor.tem_vaga:
+            self.estado = "trazendo Magikarps das Box 1 a 3"
+            self.reabastecer()
+        if (not motivo and self.fora_desde is not None
+                and not self.so_vender and self.tentar_voltar()):
+            self.proxima_coleta = 0.0  # de volta: coleta já
+        return motivo
 
     def avisar_proxima_venda(self):
         quando = self.proxima_venda()
@@ -708,7 +871,7 @@ class Bot:
                             + ")" if self.carteira_inicial is not None
                             else f"ainda não lida ({self.falhas_carteira} falhas)"),
             f"Tentativas seguidas de voltar para as pastures sem conseguir: "
-            f"{self.sem_ninhos}; {VOLTAR} nesta sessão: {self.voltas}",
+            f"{self.sem_ninhos}; {self.voltar_cmd} nesta sessão: {self.voltas}",
             f"Último ovo visto: há {(agora - self.ultimo_ovo) / 60:.1f} min; último pego: "
             f"há {(agora - self.ultimo_pego) / 60:.1f} min; vazios de perto há pouco: "
             f"{sorted(i + 1 for i, t in self.vazio_de_perto.items() if agora - t < VAZIO_DE_PERTO)}",
@@ -791,16 +954,15 @@ class Bot:
         if fundo.motivo_para_esperar() != fundo.EM_USO:
             fundo.soltar_tudo(todas=True)  # se uma execução anterior caiu com o Shift apertado
         self.avisar_proxima_venda()
-        proxima_coleta = 0.0
         esperando = None
         try:
             while True:
                 motivo = fundo.motivo_para_esperar()
                 if motivo == fundo.EM_USO:
                     self.jogou_em = time.time()
-                elif (not motivo
-                      and time.time() - max(self.jogou_em, self.ligou_em) < self.respiro):
-                    motivo = (saiu_ha_pouco(self.respiro) if self.jogou_em > self.ligou_em
+                elif (not motivo and not self.pedidos
+                      and time.time() - max(self.jogou_em, self.esperar_desde) < self.respiro):
+                    motivo = (saiu_ha_pouco(self.respiro) if self.jogou_em > self.esperar_desde
                               else acabou_de_ligar(self.respiro))
                 if motivo:
                     if motivo != esperando:
@@ -818,47 +980,41 @@ class Bot:
                 agora = time.time()
                 self.no_meio = True
                 try:
-                    if agora >= self.proxima_carteira and (
+                    if self.pedidos:
+                        motivo = self.atender(self.pedidos.popleft())
+                    elif agora >= self.proxima_carteira and (
                             self.carteira_inicial is None
                             or self.vendedor.proxima - agora > 15):
                         # o primeiro comando da ligada; depois, longe da hora da venda
                         self.estado = f"conferindo a carteira ({carteira.COMANDO})"
                         self.conferir_carteira()
                     elif agora >= self.vendedor.proxima:
-                        self.estado = "vendendo no /sts"
-                        print(hora(), "abrindo o /sts")
-                        motivo = self.vendedor.tentar()
-                        if not motivo and self.vendedor.tem_vaga:
-                            self.estado = "trazendo Magikarps das Box 1 a 3"
-                            self.reabastecer()
-                        if (not motivo and self.fora_desde is not None
-                                and not self.so_vender and self.tentar_voltar()):
-                            proxima_coleta = 0.0  # de volta: coleta já
+                        motivo = self.vender()
                     elif self.so_vender:
                         pass
                     elif self.fora_desde is not None:
                         if (self.voltar_agora and not self.jogou_ha_pouco()
                                 and self.vendedor.proxima - agora > FOLGA_VOLTAR):
                             if self.tentar_voltar():
-                                proxima_coleta = 0.0
+                                self.proxima_coleta = 0.0
                         elif agora >= self.proximo_olhar:
                             # você pode ter trazido o personagem, ou o teleporte demorou
                             self.proximo_olhar = agora + OLHAR
                             if len(self.olhar_pastures()[1]) == 4:
                                 self.voltei()
-                                proxima_coleta = 0.0
-                    elif (agora >= proxima_coleta
+                                self.proxima_coleta = 0.0
+                    elif (agora >= self.proxima_coleta
                           and self.vendedor.proxima - agora > FOLGA_VENDA):
                         self.estado = "coletando os ovos"
                         motivo = self.rodada()
-                        proxima_coleta = time.time() + INTERVALO
+                        self.proxima_coleta = time.time() + INTERVALO
                         self.proximo_olhar = time.time() + OLHAR
                     elif (agora >= self.proximo_olhar
                           and self.vendedor.proxima - agora > FOLGA_VENDA):
                         # entre as rodadas: um ovo novo (ou os ninhos sumiram) começa uma já
                         self.proximo_olhar = agora + OLHAR
                         if self.ovo_novo():
-                            proxima_coleta = 0.0
+                            self.proxima_coleta = 0.0
                 except fundo.Indisponivel as erro:
                     if str(erro) == fundo.EM_USO:
                         self.jogou_em = time.time()
@@ -875,10 +1031,10 @@ class Bot:
                                    if self.vendedor.desativado is not None
                                    else "só vendendo: aguardando a próxima venda")
                 elif self.fora_desde is not None and self.jogou_ha_pouco():
-                    self.estado = (f"fora das pastures: vendendo; o {VOLTAR} só depois de "
+                    self.estado = (f"fora das pastures: vendendo; o {self.voltar_cmd} só depois de "
                                    f"{CORTESIA // 60} min sem você no jogo")
                 elif self.fora_desde is not None:
-                    self.estado = f"fora das pastures: vendendo e voltando ({VOLTAR})"
+                    self.estado = f"fora das pastures: vendendo e voltando ({self.voltar_cmd})"
                 elif self.vendedor.desativado is not None:
                     self.estado = "o servidor desativou o /sts: só coletando os ovos"
                 else:

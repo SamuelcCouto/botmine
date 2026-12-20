@@ -7,7 +7,10 @@
 2. O reabastecer: confere as 3 caixas na primeira vez, pega da 1, 2 e 3, fecha o PC;
    logo depois da venda, espera o time no PC mostrar o slot vendido vazio.
 3. O /pc primeiro e, se ele não abrir, o PC ao lado das pastures (direita, depois
-   esquerda), voltando para a frente dos ninhos depois.
+   esquerda), voltando para a frente dos ninhos depois. Só vendendo sem VIP, o PC da
+   frente do personagem e, se ele não abrir, o /home pc (sem encher o chat); os nomes
+   das homes; as ações do modo desenvolvedor.
+   O PC com o jogo em português ("Equipe", "Pasta 1" a "Pasta 3").
 4. O ninho da mira (a coleta conferida sem ver os 4 ninhos) e a volta para o meio.
 5. As contas do painel: vendas.csv lido aos poucos, sessoes.csv e os números escritos.
 
@@ -138,6 +141,17 @@ confere([pc.caixa_atual(BOX[n]) for n in (1, 2, 3)] == [1, 2, 3],
         "lê o nome das 3 caixas nas imagens reais do PC")
 confere(pc.aberto(BOX[1]) and not pc.aberto(FECHADO), "sabe se o PC está aberto")
 confere(pc.caixa_atual(caixa_com_nome("Fazenda", 5)) is None, "outro nome não é Box 1 a 3")
+# o jogo em português: "Equipe" e "Pasta 1" a "Pasta 3" (as imagens de verdade, com os
+# textos trocados pelos que o jogo em português desenha)
+BOX_PT = {n: Image.open(AMOSTRAS / f"pc_box{n}_pt.png").convert("RGB") for n in (1, 2, 3)}
+pc._ultimo.clear()
+confere([pc.caixa_atual(BOX_PT[n]) for n in (1, 2, 3)] == [1, 2, 3]
+        and all(pc.aberto(BOX_PT[n]) for n in (1, 2, 3)),
+        "jogo em português: reconhece o PC aberto (\"Equipe\") e a \"Pasta 1\" a \"Pasta 3\"")
+confere([pc.caixa_atual(BOX[n]) for n in (1, 2, 3)] == [1, 2, 3] and pc.aberto(BOX[1])
+        and not pc.aberto(FECHADO), "e o inglês de novo, depois do português")
+confere(pc._texto(Image.open(AMOSTRAS / "pc_magikarp_pt.png").convert("RGB"), "magikarp"),
+        "jogo em português: o nome \"Magikarp\" (igual nos dois idiomas)")
 
 PADRAO = [f"Box {i}" for i in range(1, 31)]  # o PC como vem: Box 1 a Box 30
 resultado, falso = procurar(PADRAO, 2, 1)
@@ -291,10 +305,21 @@ class Caminho:
         self.passos.append(("ninho", indice + 1))
         return True
 
+    na_frente = False      # só vendendo: o PC está na frente do personagem
+    home_funciona = True   # o /home pc leva para a frente do PC
+    escritos = ()
+
     def clicar_direito(self):
         self.cliques_direitos += 1
         ultimo = self.passos[-1][0] if self.passos else None
         self.lado = {"d": "da direita", "a": "da esquerda"}.get(ultimo)
+        if ultimo is None and self.na_frente:
+            self.lado = "da frente"
+
+    def escrever(self, texto):
+        self.escritos.append(texto)
+        if texto.startswith("/home") and self.home_funciona:
+            self.na_frente = True
 
     def esperar_abrir(self, segundos=4):
         return BOX[1] if self.lado in self.lados else None
@@ -309,12 +334,17 @@ def bot_com(caminho, longe=False, vip=True):
 
 
 copias = (pc.abrir_pelo_comando, pc.esperar_abrir, fundo.clicar_direito, fundo.limpar_tela,
-          fundo.motivo_para_esperar, fundo.ver, visao.achar_ninhos)
+          fundo.motivo_para_esperar, fundo.ver, visao.achar_ninhos, fundo.tecla, fundo.escrever)
+coletor.ESPERA_TELEPORTE = 0
 
 
 def com_caminho(caminho, acao):
     pc.abrir_pelo_comando, pc.esperar_abrir = caminho.abrir_pelo_comando, caminho.esperar_abrir
     fundo.clicar_direito = caminho.clicar_direito
+    if not isinstance(caminho.escritos, list):
+        caminho.escritos = []
+    fundo.tecla = lambda *a, **k: None
+    fundo.escrever = caminho.escrever
     fundo.limpar_tela = lambda: True
     fundo.motivo_para_esperar = lambda: None
     fundo.ver = lambda: FECHADO
@@ -323,7 +353,8 @@ def com_caminho(caminho, acao):
         return acao()
     finally:
         (pc.abrir_pelo_comando, pc.esperar_abrir, fundo.clicar_direito, fundo.limpar_tela,
-         fundo.motivo_para_esperar, fundo.ver, visao.achar_ninhos) = copias
+         fundo.motivo_para_esperar, fundo.ver, visao.achar_ninhos, fundo.tecla,
+         fundo.escrever) = copias
 
 
 BLOCO = round(coletor.UM_BLOCO, 2)
@@ -380,26 +411,99 @@ confere(imagem is BOX[1] and caminho.comandos == 0
         f"sem VIP: nem tenta o /pc, vai direto ao PC ao lado das pastures {caminho.passos}")
 
 
-def reabastecer_sem_vip(**como):
+def reabastecer_sem_vip(vezes=2, caminho=None, bot=None, **como):
     """O reabastecer sem VIP: devolve se tentou abrir o PC (o pc.reabastecer de mentira)."""
-    caminho = Caminho(True, ["da direita"])
-    bot = bot_com(caminho, vip=False, longe=como.get("longe", False))
-    bot.so_vender = como.get("so_vender", False)
+    caminho = caminho or Caminho(True, ["da direita", "da frente"])
+    caminho.na_frente = como.get("na_frente", caminho.na_frente)
+    caminho.home_funciona = como.get("home_funciona", caminho.home_funciona)
+    if bot is None:
+        bot = bot_com(caminho, vip=False, longe=como.get("longe", False))
+        bot.so_vender = como.get("so_vender", False)
+        bot.jogou_em = bot.esperar_desde = 0.0  # ninguém no jogo há muito tempo
     abriu = []
     copia = pc.reabastecer
     pc.reabastecer = lambda abrir, **k: abriu.append(abrir()) or 0
     try:
-        com_caminho(caminho, bot.reabastecer)
-        com_caminho(caminho, bot.reabastecer)
+        for _ in range(vezes):
+            com_caminho(caminho, bot.reabastecer)
     finally:
         pc.reabastecer = copia
     return abriu, caminho, bot
 
 
-abriu, caminho, bot = reabastecer_sem_vip(so_vender=True)
-confere(abriu == [] and caminho.comandos == 0 and caminho.passos == [] and bot.avisou_sem_pc,
-        "sem VIP e só vendendo: não abre o PC (nem /pc, nem anda até ele) e vende o que "
-        "está no time, avisando uma vez")
+# só vendendo sem VIP: o personagem fica parado de frente para o PC
+abriu, caminho, bot = reabastecer_sem_vip(so_vender=True, na_frente=True)
+confere(abriu == [BOX[1], BOX[1]] and caminho.comandos == 0 and caminho.passos == []
+        and caminho.escritos == [] and caminho.cliques_direitos == 2,
+        "sem VIP e só vendendo: abre o PC da frente com o botão direito, sem /pc, sem andar "
+        "e sem /home")
+# mandado para o spawn: o PC da frente não abre; o /home pc põe o personagem na frente dele
+abriu, caminho, bot = reabastecer_sem_vip(vezes=1, so_vender=True, na_frente=False)
+confere(abriu == [BOX[1]] and caminho.escritos == ["/home pc"] and caminho.passos == [],
+        f"no spawn, só vendendo sem VIP: o PC não abre, usa o /home pc e abre "
+        f"{caminho.escritos}")
+# o /home pc não leva ao PC (o servidor acabou de reiniciar, ou não tem a home): um /home
+# por ida ao PC, no máximo 1 a cada 90 s
+abriu, caminho, bot = reabastecer_sem_vip(vezes=1, so_vender=True, na_frente=False,
+                                          home_funciona=False)
+primeira = (list(abriu), list(caminho.escritos))
+abriu, caminho, bot = reabastecer_sem_vip(vezes=2, caminho=caminho, bot=bot)
+segunda = list(caminho.escritos)
+bot.ultima_ida_ao_pc -= coletor.VOLTAR_A_CADA + 1
+reabastecer_sem_vip(vezes=1, caminho=caminho, bot=bot)
+confere(primeira == ([None], ["/home pc"]) and abriu == [None, None]
+        and segunda == ["/home pc"] and caminho.escritos == ["/home pc", "/home pc"],
+        f"o /home pc que não funciona: um na hora, nada nas idas seguintes antes de 90 s, "
+        f"outro depois {caminho.escritos}")
+# você jogou há pouco: o personagem longe do PC pode ser de propósito
+caminho = Caminho(True, [])
+bot = bot_com(caminho, vip=False)
+bot.so_vender = True
+bot.jogou_em = time.time() - 60
+abriu, caminho, bot = reabastecer_sem_vip(vezes=1, caminho=caminho, bot=bot, na_frente=False)
+confere(abriu == [None] and caminho.escritos == [],
+        "você jogou há 1 min: o PC da frente não abre, e o bot não usa o /home pc")
+# o nome da home do PC, mudado no painel
+caminho = Caminho(True, ["da frente"])
+bot = bot_com(caminho, vip=False)
+bot.so_vender, bot.home_pc = True, "maquina"
+bot.jogou_em = bot.esperar_desde = 0.0
+abriu, caminho, bot = reabastecer_sem_vip(vezes=1, caminho=caminho, bot=bot, na_frente=False)
+confere(abriu == [BOX[1]] and caminho.escritos == ["/home maquina"],
+        f"com a home do PC chamada \"maquina\": {caminho.escritos}")
+confere([coletor.nome_de_home(t, "breed") for t in
+         ("fazenda", "/home fazenda", " home Fazenda ", "", None, "/home", "a b")]
+        == ["fazenda", "fazenda", "Fazenda", "breed", "breed", "breed", "a"],
+        "o nome da home escrito no painel: aceita \"/home nome\"; vazio, o padrão")
+# VIP e só vendendo: o /pc, como antes (sem clicar no que está na frente)
+caminho = Caminho(True, [])
+caminho.na_frente = True
+bot = bot_com(caminho)
+bot.so_vender = True
+imagem = com_caminho(caminho, bot.abrir_pc)
+confere(imagem is BOX[1] and caminho.comandos == 1 and caminho.cliques_direitos == 0,
+        "VIP e só vendendo: abre pelo /pc, sem clicar no PC da frente")
+
+# o modo desenvolvedor: cada ação na hora
+caminho = Caminho(True, [])
+bot = bot_com(caminho, vip=False)
+bot.so_vender = True
+bot.jogou_em = time.time()  # você acabou de jogar: o pedido vale mesmo assim
+com_caminho(caminho, lambda: bot.atender("home_pc"))
+confere(caminho.escritos == ["/home pc"], "modo desenvolvedor: /home do PC na hora, mesmo "
+        "com você no jogo há pouco")
+bot.vendedor.proxima = time.time() + 100
+bot.proxima_coleta = bot.proximo_olhar = bot.proxima_carteira = time.time() + 100
+bot.ultima_volta = bot.ultima_ida_ao_pc = time.time()
+com_caminho(caminho, lambda: bot.atender("esperas"))
+agora = time.time()
+confere(bot.vendedor.proxima <= agora and bot.proxima_coleta == bot.proximo_olhar == 0
+        and bot.proxima_carteira == 0 and not bot.jogou_ha_pouco() and bot.ultima_volta == 0
+        and bot.ida_ao_pc_agora and bot.ligou_em > agora - 60,
+        "modo desenvolvedor: zerar as esperas (sem mudar a hora em que ligou)")
+bot.pedir("olhar")
+bot.pedir("pc")
+confere(list(bot.pedidos) == ["olhar", "pc"], "os pedidos ficam na fila, em ordem")
 abriu, caminho, bot = reabastecer_sem_vip(longe=True)
 confere(abriu == [] and caminho.comandos == 0 and caminho.passos == [],
         "sem VIP e fora das pastures: também não abre o PC")
@@ -476,7 +580,7 @@ bot.alinhar = lambda i, ninhos=None: tentativas.append(i)  # devolve None: nem v
 bot.voltar = lambda: voltas.append(1) or (None, [])
 bot.esperar = lambda s: None
 bot.vendedor.proxima = time.time() + 3600
-bot.jogou_em = bot.ligou_em = 0.0
+bot.jogou_em = bot.ligou_em = bot.esperar_desde = 0.0
 rodada_perdida(bot)
 confere(len(tentativas) == 1 and voltas == [],
         "agachado, não vê os 4 ninhos: desiste dos outros ninhos nesta rodada")

@@ -77,6 +77,7 @@ vendedor.DEPURACAO = temporaria  # imagens de dica não reconhecida
 TELAS = [
     (1920, 1009, 0, "monitor 1920x1080 maximizado (a referência)"),
     (1920, 1009, 3, "monitor 1920x1080, interface 3"),
+    (1920, 1057, 3, "a tela do amigo que reportou o PC em português (19/12): 1920x1057, interface 3"),
     (1920, 1009, 2, "monitor 1920x1080, interface 2"),
     (2560, 1369, 0, "monitor 2560x1440 maximizado"),
     (3840, 2089, 0, "monitor 4K maximizado"),

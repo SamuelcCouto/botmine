@@ -312,7 +312,7 @@ def novo_bot(ultimo_ovo=None, jogou_em=0.0, ligou_em=0.0, desativado=None):
     if ultimo_ovo is not None:
         bot.ultimo_ovo = ultimo_ovo
     bot.jogou_em = jogou_em
-    bot.ligou_em = ligou_em  # 0: ligado há muito tempo
+    bot.ligou_em = bot.esperar_desde = ligou_em  # 0: ligado há muito tempo
     return bot
 
 
@@ -547,7 +547,7 @@ def laco_no_spawn(mundo, segundos, venda_a_cada, voltar_a_cada):
     """O laço com o personagem fora das pastures e o tempo acelerado: uma "venda" a cada
     `venda_a_cada` s e no máximo um /home a cada `voltar_a_cada` s."""
     bot = coletor.Bot(False, respiro=0)
-    bot.ligou_em = bot.jogou_em = 0.0  # ligado há muito tempo, sem você no jogo
+    bot.ligou_em = bot.esperar_desde = bot.jogou_em = 0.0  # ligado há muito tempo, sem você no jogo
 
     def carteira():
         bot.carteira_inicial = bot.carteira = 1000.0

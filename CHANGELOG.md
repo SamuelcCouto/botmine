@@ -3,6 +3,22 @@
 As versões que vão para quem usa o bot. A v1 e a v2 foram mandadas em zip; a partir da
 v3, ficam nas [releases do GitHub](https://github.com/SamuelcCouto/botmine/releases).
 
+## v5 (em teste, ainda não publicada)
+
+O PC com o jogo em português, o "só vender" sem VIP e as homes com o seu nome.
+
+- **Jogo em português:** o PC abria e o bot não o reconhecia, fechava e dizia que o PC
+  não abriu. Em português o PC escreve "Equipe" no lugar de "Party", "Pasta 1" no lugar
+  de "Box 1" e "Soltar" no lugar de "Release". Agora o bot conhece os dois idiomas, e
+  as caixas "Pasta 1" a "Pasta 3" valem como as "Box 1" a "Box 3".
+- **Só vender sem VIP:** deixe o personagem parado de frente para um PC; o bot abre esse
+  PC e traz os Magikarps. Ao marcar "Só vender" sem VIP, o painel avisa disso. Se o
+  servidor mandar todo mundo para o spawn, o bot usa o `/home pc` (uma home marcada de
+  frente para o PC) para voltar.
+- **Homes:** nas Configurações, os nomes da home de frente para as pastures (`breed`) e
+  da de frente para o PC (`pc`). Quem marcou `/home fazenda`, por exemplo, escreve
+  `fazenda` ali.
+
 ## v4.5 (19/12/2026)
 
 A coleta dos ovos mais firme, a chave VIP, o spawn e o painel mais enxuto.

@@ -46,9 +46,8 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
 
 2. PREPARAR O JOGO
 ------------------
-- Jogo em inglês: Options > Language > English (US). O bot lê os textos do PC em
-  inglês (Party, Box 1). Em português, ele vende os Magikarps que estão no time, mas não
-  reconhece o PC e não traz outros.
+- Jogo em inglês ou em português (Options > Language). Em português, as caixas do PC
+  se chamam "Pasta 1", "Pasta 2" e "Pasta 3": o bot usa essas.
 - Letra do jogo: o bot lê a letra original do Minecraft e a do pacote de recursos de quem
   fez o bot. Se um pacote seu trocar a letra do jogo por outra, o bot não reconhece os
   Magikarps e não vende: tire esse pacote (Options > Resource Packs).
@@ -97,6 +96,7 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   ovos.
 - Parado nesse lugar, olhando para as pastures, marque a home "breed":
        /sethome breed
+  (Outro nome? Escreva-o nas Configurações, em "Homes".)
   Quando o servidor manda todo mundo para o spawn, o bot percebe (deixa de ver as 4
   pastures) e passa a só vender: usa o /home breed na hora e, depois, a cada venda,
   até voltar a ver as pastures. Logo depois de o servidor reiniciar, o /home pode
@@ -129,8 +129,14 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
     VIP: ligada (como começa), o PC abre pelo /pc; desligada, pelo PC ao lado das
       pastures (veja "O PC", no item 2).
     Só vender, sem coletar os ovos: o bot só vende no /sts e traz Magikarps das Box 1
-      a 3 pelo /pc, onde o personagem estiver: não anda e não usa o /home breed. Sem
-      VIP, ele vende só o que já está no time.
+      a 3: não anda e não usa o /home breed. Com VIP, pelo /pc, onde o personagem
+      estiver. Sem VIP, deixe o personagem parado de frente para um PC, olhando para
+      ele (o painel avisa ao marcar): o bot abre esse PC. Marque ali a home "pc"
+      (/sethome pc): se o servidor mandar todo mundo para o spawn, o bot usa o /home pc
+      para voltar para a frente do PC.
+    Homes: os nomes da home de frente para as pastures (breed) e da home de frente
+      para o PC (pc). Se as suas tiverem outro nome (por exemplo, /home fazenda),
+      escreva-o aqui.
     Vender também os Magikarps 100%: desmarcada (como começa), os 100% ficam no time e
       tirá-los é com você, à mão. Shiny e o slot 1 nunca são vendidos.
 - Se você mexer o mouse dentro do jogo, a câmera gira: deixe o personagem de frente
@@ -194,7 +200,10 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
 - "o jogo volta sozinho para o menu de pausa": o F3+P ligou a pausa. Aperte F3+P no
   jogo uma vez, até aparecer "Pause on lost focus: disabled".
 - "a configuração das boxes está incorreta": o bot não achou a caixa "Box 1", "Box 2"
-  ou "Box 3" no PC. Confira se as 3 existem, com esses nomes, e ligue de novo.
+  ou "Box 3" no PC (em português, "Pasta 1", "Pasta 2" ou "Pasta 3"). Confira se as 3
+  existem, com esses nomes, e ligue de novo.
+- "o PC da sua frente não abriu" (só vendendo, sem VIP): deixe o personagem parado de
+  frente para o PC, olhando para ele, e marque ali a home: /sethome pc.
 - "o /pc não abriu" e "o PC ... das pastures não abriu": sem VIP, desligue a chave
   VIP nas Configurações e coloque o PC ao lado das pastures, como no item 2, com o
   caminho livre.

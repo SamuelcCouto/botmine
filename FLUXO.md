@@ -462,6 +462,40 @@
   de cada tema ficam em `painel.TEMAS`; a barra de título fica escura pelo
   `DwmSetWindowAttribute` (atributo 20).
 
+## O PC em português e o "só vender" sem VIP (19/12/2026, v5)
+
+- O relato: na máquina de um amigo (sem VIP, área 1920x1057, interface 3), o bot andava
+  até o PC ao lado das pastures, clicava, o PC abria, e o bot dizia "o PC da direita das
+  pastures não abriu" (e o da esquerda). Na caixa-preta, depois do clique direito, a mira
+  some (contraste 3: um menu aberto), e o `esperar_abrir` não reconhece o PC em 4 s. O
+  `options.txt` dele: `lang=pt_br`.
+- O PC é reconhecido pelo título do painel do time ("Party"), e as caixas pelo título
+  ("Box 1"). No `pt_br.json` do Cobblemon 1.8.1: `ui.party` = "Equipe",
+  `ui.pc.box.title` = "Pasta %1$s", `ui.pc.release` = "Soltar". O nome da espécie é
+  "Magikarp" nos dois.
+- A fonte desses textos é a `minecraft:uniform` (a Unifont, que vem nos arquivos do jogo,
+  `font/unifont.zip`), em negrito, com cada pixel da fonte em 0,5 pixel de interface (2x2
+  na tela de referência). O desenho que bate pixel a pixel com os 6 `ref_*.png` em inglês:
+  cada letra recortada nas colunas que ela usa (largura `w`), desenhada duas vezes (a
+  segunda 1 pixel de fonte à direita: o negrito), avançando `2*(w//2) + 3` pixels de
+  fonte; o espaço avança 10. Com ele saíram os `ref_party_pt`, `ref_box1_pt` a
+  `ref_box3_pt` e `ref_release_pt`, nas mesmas margens dos ingleses.
+- Onde o texto em português fica: o bot não sabe se o PC alinha esses títulos pela
+  esquerda, pelo centro ou pela direita, e confere os três, com 2 pixels (da tela de
+  referência) de folga para cada lado. O primeiro que bate fica guardado (`pc._ultimo`)
+  e é o primeiro conferido na vez seguinte.
+- Sem imagem de verdade do PC em português, o teste usa as imagens de verdade em inglês
+  com os textos trocados (`testes/amostras/pc_*_pt.png`: o texto em inglês apagado com
+  a cor do fundo ao lado, o português desenhado no centro). O `teste_telas.py` as
+  redesenha em outras telas e escalas, como as outras imagens do PC. A conferir no jogo
+  de verdade, em português.
+- Só vender sem VIP: o dono pediu clique esquerdo no PC depois do `/home pc`. O bot usa o
+  direito (o que abre o PC; o esquerdo bate no bloco). Sem o PC abrir, ele usa o
+  `/home pc`, espera 4 s pelo teleporte e tenta abrir 2 vezes. O PC da frente que não
+  abre é o sinal de que saiu de lá: o "só vender" não olha as pastures.
+- O tempo de cortesia (o de "voltar a agir") passou a contar de `esperar_desde`, e não
+  de `ligou_em`, que conta o rendimento da sessão.
+
 ## A coleta de perto, a olhada a cada 5 s, o spawn e a chave VIP (18 e 19/12/2026, v4.5)
 
 - O dono notou a coleta inconsistente. Na caixa-preta, agachado e de perto de um ninho,

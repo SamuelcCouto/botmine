@@ -10,6 +10,11 @@ a contagem até a próxima venda), Configurações (o que o bot faz, e a chave V
 escolhas valem na hora e ficam em preferencias.json) e Registro (o que o bot escreve).
 O botão do tema troca entre o claro e o escuro.
 
+Modo desenvolvedor, para testar cada parte do bot na hora: Ctrl+Shift+clique na bolinha
+da situação (no canto de cima, à esquerda) ou Ctrl+Shift+D. Abre uma janela com um
+botão por ação; com o bot ligado, ele faz a ação na próxima volta, sem esperar os
+tempos dele.
+
 Pelo terminal, "--ligar" já liga o bot. "--minimizado" abre o painel minimizado e, se
 ele tomar o foco ao aparecer, devolve o foco a quem o tinha: para religar sem atrapalhar
 quem usa o PC. ("--so-vendendo", das versões antigas, não faz mais nada: fora das
@@ -27,7 +32,7 @@ import tkinter as tk
 import traceback
 from ctypes import wintypes
 from pathlib import Path
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 import coletor
 import fundo
@@ -290,6 +295,11 @@ class Painel:
         self.bolinha = tk.Canvas(topo, width=16, height=16, highlightthickness=0)
         self.bolinha.pack(side="left")
         self.ponto = self.bolinha.create_oval(2, 2, 14, 14, outline="")
+        # o botão escondido do modo desenvolvedor: Ctrl+Shift+clique na bolinha
+        self.bolinha.bind("<Control-Shift-Button-1>", lambda e: self.abrir_desenvolvedor())
+        raiz.bind_all("<Control-Shift-KeyPress-D>", lambda e: self.abrir_desenvolvedor())
+        raiz.bind_all("<Control-Shift-KeyPress-d>", lambda e: self.abrir_desenvolvedor())
+        self.desenvolvedor = None  # a janela do modo desenvolvedor, se aberta
         self.botao_tema = ttk.Button(topo, takefocus=0, style="Discreto.TButton",
                                      command=self._trocar_tema)
         self.botao_tema.pack(side="right")
@@ -418,6 +428,23 @@ class Painel:
         self.vender_100 = tk.BooleanVar(value=preferencias.get("vender_100") is True)
         opcao(self.vender_100, "Vender também os Magikarps 100%", self._mudou_vender_100)
 
+        secao("HOMES (O NOME DE CADA UMA)")
+        homes = ttk.Frame(configuracoes)
+        homes.pack(fill="x")
+        self.homes = {}
+        for linha, (chave, texto, padrao) in enumerate((
+                ("home_pastures", "De frente para as pastures", coletor.HOME_PASTURES),
+                ("home_pc", "De frente para o PC", coletor.HOME_PC))):
+            ttk.Label(homes, text=texto).grid(row=linha, column=0, sticky="w", pady=2)
+            ttk.Label(homes, text="/home", style="Fraco.TLabel").grid(
+                row=linha, column=1, sticky="e", padx=(14, 4))
+            nome = tk.StringVar(value=coletor.nome_de_home(preferencias.get(chave), padrao))
+            entrada = ttk.Entry(homes, textvariable=nome, width=16)
+            entrada.grid(row=linha, column=2, sticky="w", pady=2)
+            entrada.bind("<FocusOut>", lambda e, k=chave: self._mudou_home(k))
+            entrada.bind("<Return>", lambda e, k=chave: self._mudou_home(k))
+            self.homes[chave] = (nome, padrao, entrada)
+
         secao("PROBLEMAS")
         problemas = ttk.Frame(configuracoes)
         problemas.pack(fill="x")
@@ -433,7 +460,8 @@ class Painel:
         self.lembrete = explicar(
             "Minecraft aberto e sem minimizar, com F3+P (pausa ao perder o foco desligada); "
             "o personagem de frente para as 4 pastures; no PC, as caixas \"Box 1\", "
-            "\"Box 2\" e \"Box 3\".", recuo=0)
+            "\"Box 2\" e \"Box 3\" (com o jogo em português, \"Pasta 1\" a \"Pasta 3\").",
+            recuo=0)
         configuracoes.bind("<Configure>",
                            lambda e: self._quebrar_linhas(configuracoes, e.width))
 
@@ -520,6 +548,11 @@ class Painel:
         s.map("TCheckbutton", background=[("active", c["fundo"])],
               indicatorbackground=[("pressed", c["botao_ativo"]),
                                    ("active", c["superficie"])])
+        s.configure("TEntry", fieldbackground=c["superficie"], foreground=c["texto"],
+                    insertcolor=c["texto"], bordercolor=c["borda"], lightcolor=c["superficie"],
+                    darkcolor=c["superficie"], padding=(6, 3))
+        s.map("TEntry", bordercolor=[("focus", c["verde"])],
+              lightcolor=[("focus", c["superficie"])])
         s.configure("Vertical.TScrollbar", background=c["botao"], troughcolor=c["registro"],
                     bordercolor=c["registro"], lightcolor=c["botao"], darkcolor=c["botao"],
                     arrowcolor=c["fraco"])
@@ -531,6 +564,8 @@ class Painel:
                                 selectbackground=c["escolhido"], selectforeground=c["texto"])
         self.chave_vip.desenhar(c)
         self.dica_vip.configure(text=self._dica_vip())
+        if self.desenvolvedor is not None:
+            self.desenvolvedor.configure(background=c["fundo"])
         self.botao_tema.configure(text="Tema escuro" if self.tema == "claro" else "Tema claro")
         _barra_de_titulo(self.raiz, escura=self.tema == "escuro")
 
@@ -565,11 +600,17 @@ class Painel:
                                respiro=self.retomar.get(),
                                vender_100=self.vender_100.get(),
                                so_vender=self.so_vender.get(),
-                               vip=self.vip.get())
+                               vip=self.vip.get(),
+                               home_pastures=self._home("home_pastures"),
+                               home_pc=self._home("home_pc"))
         print(f"\n===== {time.strftime('%d/%m/%Y')} (carsex {lugares.VERSAO}) =====")
         escolhas = []
         if not self.vip.get():
-            escolhas.append("sem VIP (o PC ao lado das pastures)")
+            escolhas.append(f"sem VIP ({self._dica_vip()})")
+        if (self._home("home_pastures"), self._home("home_pc")) != (
+                coletor.HOME_PASTURES, coletor.HOME_PC):
+            escolhas.append(f"homes: /home {self._home('home_pastures')} (pastures) e "
+                            f"/home {self._home('home_pc')} (PC)")
         if self.so_vender.get():
             escolhas.append("só vender, sem coletar")
         if self.vender_100.get():
@@ -580,10 +621,46 @@ class Painel:
         self.linha.start()
 
     def _dica_vip(self):
-        return "o PC abre pelo /pc" if self.vip.get() else "o PC ao lado das pastures"
+        if self.vip.get():
+            return "o PC abre pelo /pc"
+        return ("o PC na frente do personagem" if self.so_vender.get()
+                else "o PC ao lado das pastures")
+
+    def _home(self, chave):
+        nome, padrao, _ = self.homes[chave]
+        return coletor.nome_de_home(nome.get(), padrao)
+
+    def _mudou_home(self, chave):
+        nome, padrao, _ = self.homes[chave]
+        escolhido = coletor.nome_de_home(nome.get(), padrao)
+        nome.set(escolhido)
+        if escolhido == coletor.nome_de_home(_preferencias().get(chave), padrao):
+            return
+        _guardar_preferencia(chave, escolhido)
+        if self.bot:
+            setattr(self.bot, chave, escolhido)
+        print(f"{coletor.hora()} escolhido no painel: a home de frente para "
+              + ("as pastures" if chave == "home_pastures" else "o PC")
+              + f" é a /home {escolhido}")
+
+    def _confirmar_frente_do_pc(self):
+        """Só vender sem VIP: o aviso de deixar o personagem de frente para o PC. True se
+        você confirmou."""
+        pc_cmd = f"/home {self._home('home_pc')}"
+        return messagebox.askokcancel(
+            "Só vender, sem VIP",
+            "Sem VIP, o bot abre o PC que está na frente do personagem.\n\n"
+            "Deixe o personagem parado de frente para o PC, olhando para ele.\n\n"
+            f"Se o servidor mandar você para o spawn, o bot usa o {pc_cmd} para voltar "
+            f"para a frente do PC: marque essa home ali ({pc_cmd.replace('/home', '/sethome')}).",
+            icon="info", parent=self.raiz)
 
     def _mudou_vip(self):
         ligado = self.vip.get()
+        if not ligado and self.so_vender.get() and not self._confirmar_frente_do_pc():
+            self.vip.set(True)
+            self.chave_vip.desenhar()
+            return
         self.dica_vip.configure(text=self._dica_vip())
         if self.bot:
             self.bot.vip = ligado
@@ -592,11 +669,14 @@ class Painel:
                 self.bot.comando_pc, self.bot.falhas_do_comando = None, 0
         _guardar_preferencia("vip", ligado)
         print(f"{coletor.hora()} escolhido no painel: "
-              + ("VIP (o PC abre pelo /pc)" if ligado
-                 else "sem VIP (o PC ao lado das pastures)"))
+              + ("VIP (o PC abre pelo /pc)" if ligado else f"sem VIP ({self._dica_vip()})"))
 
     def _mudou_so_vender(self):
         marcado = self.so_vender.get()
+        if marcado and not self.vip.get() and not self._confirmar_frente_do_pc():
+            self.so_vender.set(False)
+            return
+        self.dica_vip.configure(text=self._dica_vip())
         if self.bot:
             self.bot.so_vender = marcado
         _guardar_preferencia("so_vender", marcado)
@@ -632,6 +712,60 @@ class Painel:
             pasta = gravador.salvar("erro inesperado", self.bot.resumo())
             if pasta:
                 print(f"  o que houve está gravado em: {coletor.onde(pasta)}")
+
+    # ----- modo desenvolvedor: cada ação na hora, para testar -----
+
+    ACOES = (("Vender agora", "vender"), ("Trazer do PC agora", "pc"),
+             ("Só abrir o PC", "abrir_pc"), ("Coletar agora", "coletar"),
+             ("Olhar as pastures", "olhar"), ("Conferir a carteira", "carteira"),
+             ("/home das pastures", "home_pastures"), ("/home do PC", "home_pc"),
+             ("Fingir que foi para o spawn", "spawn"), ("Zerar as esperas", "esperas"))
+
+    def abrir_desenvolvedor(self):
+        """A janela do modo desenvolvedor (o botão escondido: Ctrl+Shift+clique na
+        bolinha da situação, ou Ctrl+Shift+D)."""
+        if self.desenvolvedor is not None and self.desenvolvedor.winfo_exists():
+            self.desenvolvedor.deiconify()
+            self.desenvolvedor.lift()
+            return
+        janela = tk.Toplevel(self.raiz)
+        janela.title(f"{TITULO} · modo desenvolvedor")
+        janela.configure(background=self.cor("fundo"))
+        janela.resizable(False, False)
+        self.desenvolvedor = janela
+        corpo = ttk.Frame(janela, padding=(16, 14))
+        corpo.pack(fill="both", expand=True)
+        ttk.Label(corpo, text="MODO DESENVOLVEDOR", style="Secao.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(corpo, style="Fraco.TLabel", justify="left", wraplength=340,
+                  text="Com o bot ligado, cada botão faz a ação na hora, sem esperar os "
+                       "tempos do bot. O resultado aparece no Registro.").grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=(2, 10))
+        for i, (texto, acao) in enumerate(self.ACOES):
+            ttk.Button(corpo, text=texto, takefocus=0,
+                       command=lambda a=acao: self.pedir(a)).grid(
+                row=2 + i // 2, column=i % 2, sticky="ew", padx=(0 if i % 2 == 0 else 6, 0),
+                pady=3)
+        corpo.columnconfigure(0, weight=1, uniform="acoes")
+        corpo.columnconfigure(1, weight=1, uniform="acoes")
+        ttk.Button(corpo, text="Salvar gravação", takefocus=0,
+                   command=self.salvar_gravacao).grid(
+            row=3 + len(self.ACOES) // 2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        janela.protocol("WM_DELETE_WINDOW", self._fechar_desenvolvedor)
+        _barra_de_titulo(janela, escura=self.tema == "escuro")
+
+    def _fechar_desenvolvedor(self):
+        if self.desenvolvedor is not None:
+            self.desenvolvedor.destroy()
+        self.desenvolvedor = None
+
+    def pedir(self, acao):
+        """Um botão do modo desenvolvedor: o bot faz a ação na próxima volta do laço."""
+        self.abas.select(2)  # o Registro, onde aparece o resultado
+        if not self.rodando() or self.parar.is_set():
+            print(f"{coletor.hora()} modo desenvolvedor: ligue o bot para testar")
+            return
+        self.bot.pedir(acao)
 
     def salvar_gravacao(self):
         """Guarda agora o que houve nos últimos minutos (sem desligar o bot)."""
@@ -787,7 +921,7 @@ class Painel:
                 aviso += f": o bot espera e tenta vender de novo às {de_novo}."
             elif self.bot.fora_desde is not None:
                 aviso += (f" e o bot está fora das pastures: tenta vender de novo às {de_novo} "
-                          f"e, depois, usa o {coletor.VOLTAR}.")
+                          f"e, depois, usa o {self.bot.voltar_cmd}.")
             else:
                 aviso += (f": o bot segue coletando os ovos e tenta vender de novo às "
                           f"{de_novo}, ou logo que voltar do spawn.")
