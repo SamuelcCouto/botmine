@@ -3,7 +3,7 @@
 As versões que vão para quem usa o bot. A v1 e a v2 foram mandadas em zip; a partir da
 v3, ficam nas [releases do GitHub](https://github.com/SamuelcCouto/botmine/releases).
 
-## v5 (em teste, ainda não publicada)
+## v5 (19/12/2026)
 
 O PC com o jogo em português, o "só vender" sem VIP e as homes com o seu nome.
 
