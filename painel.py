@@ -38,6 +38,7 @@ import coletor
 import fundo
 import gravador
 import lugares
+import pc
 import vendedor
 
 ICONE = lugares.RECURSOS / "bot.ico"
@@ -174,6 +175,19 @@ def _guardar_preferencia(chave, valor):
         print(f"  não consegui guardar a escolha para a próxima vez: {erro}")
 
 
+def _caixas_das_preferencias(preferencias):
+    """As boxes do PC guardadas no preferencias.json (sem nada: pega das Box 1 a 3 e
+    não guarda)."""
+    dados = preferencias.get("caixas")
+    if not isinstance(dados, dict):
+        return pc.Caixas()
+    try:
+        return pc.Caixas(dados.get("nomes") or {}, dados.get("ativas") or (1, 2, 3),
+                         dados.get("guardar"))
+    except (TypeError, ValueError, AttributeError):
+        return pc.Caixas()
+
+
 def _moedas(valor):
     """1234567 -> "1.234.567"."""
     return f"{int(round(valor)):,}".replace(",", ".")
@@ -281,12 +295,13 @@ class Painel:
         # medidas para 96 DPI (escala 100% do Windows), crescendo com a escala da tela,
         # mas sem passar do tamanho dela
         escala = max(1.0, raiz.winfo_fpixels("1i") / 96)
+        self.escala = escala
 
         def medida(largura, altura):
             return (min(round(largura * escala), raiz.winfo_screenwidth() - 40),
                     min(round(altura * escala), raiz.winfo_screenheight() - 80))
-        raiz.geometry("%dx%d" % medida(720, 620))
-        raiz.minsize(*medida(600, 610))
+        raiz.geometry("%dx%d" % medida(720, 680))
+        raiz.minsize(*medida(600, 670))
         raiz.protocol("WM_DELETE_WINDOW", self.fechar)
 
         # ----- em cima, sempre à vista: a situação e os botões -----
@@ -445,6 +460,18 @@ class Painel:
             entrada.bind("<Return>", lambda e, k=chave: self._mudou_home(k))
             self.homes[chave] = (nome, padrao, entrada)
 
+        secao("BOXES DO PC")
+        caixas = ttk.Frame(configuracoes)
+        caixas.pack(fill="x")
+        self.caixas = _caixas_das_preferencias(preferencias)
+        ttk.Button(caixas, text="Nomear boxes", takefocus=0,
+                   command=self.abrir_caixas).pack(side="left")
+        self.resumo_caixas = ttk.Label(caixas, style="Fraco.TLabel", justify="left")
+        self.resumo_caixas.pack(side="left", padx=(10, 0), fill="x", expand=True)
+        self.rotulos_quebrados.append((configuracoes, self.resumo_caixas, 2 * 16 + 140))
+        self.janela_caixas = None
+        self._mostrar_caixas()
+
         secao("PROBLEMAS")
         problemas = ttk.Frame(configuracoes)
         problemas.pack(fill="x")
@@ -459,8 +486,9 @@ class Painel:
         secao("ANTES DE LIGAR")
         self.lembrete = explicar(
             "Minecraft aberto e sem minimizar, com F3+P (pausa ao perder o foco desligada); "
-            "o personagem de frente para as 4 pastures; no PC, as caixas \"Box 1\", "
-            "\"Box 2\" e \"Box 3\" (com o jogo em português, \"Pasta 1\" a \"Pasta 3\").",
+            "o personagem de frente para as 4 pastures; no PC, as boxes de \"Nomear boxes\" "
+            "(de começo, \"Box 1\" a \"Box 3\"; com o jogo em português, \"Pasta 1\" a "
+            "\"Pasta 3\").",
             recuo=0)
         configuracoes.bind("<Configure>",
                            lambda e: self._quebrar_linhas(configuracoes, e.width))
@@ -548,6 +576,13 @@ class Painel:
         s.map("TCheckbutton", background=[("active", c["fundo"])],
               indicatorbackground=[("pressed", c["botao_ativo"]),
                                    ("active", c["superficie"])])
+        s.configure("TRadiobutton", background=c["fundo"], foreground=c["texto"],
+                    indicatorbackground=c["superficie"], indicatorforeground=c["verde"],
+                    upperbordercolor=c["caixa"], lowerbordercolor=c["caixa"],
+                    indicatorsize=15, indicatormargin=(0, 0, 6, 0), font=fonte)
+        s.map("TRadiobutton", background=[("active", c["fundo"])],
+              indicatorbackground=[("pressed", c["botao_ativo"]),
+                                   ("active", c["superficie"])])
         s.configure("TEntry", fieldbackground=c["superficie"], foreground=c["texto"],
                     insertcolor=c["texto"], bordercolor=c["borda"], lightcolor=c["superficie"],
                     darkcolor=c["superficie"], padding=(6, 3))
@@ -566,6 +601,9 @@ class Painel:
         self.dica_vip.configure(text=self._dica_vip())
         if self.desenvolvedor is not None:
             self.desenvolvedor.configure(background=c["fundo"])
+        if self.janela_caixas is not None:
+            self.janela_caixas.configure(background=c["fundo"])
+            self.lista_caixas.configure(background=c["fundo"])
         self.botao_tema.configure(text="Tema escuro" if self.tema == "claro" else "Tema claro")
         _barra_de_titulo(self.raiz, escura=self.tema == "escuro")
 
@@ -602,7 +640,8 @@ class Painel:
                                so_vender=self.so_vender.get(),
                                vip=self.vip.get(),
                                home_pastures=self._home("home_pastures"),
-                               home_pc=self._home("home_pc"))
+                               home_pc=self._home("home_pc"),
+                               caixas=self.caixas)
         print(f"\n===== {time.strftime('%d/%m/%Y')} (carsex {lugares.VERSAO}) =====")
         escolhas = []
         if not self.vip.get():
@@ -611,6 +650,8 @@ class Painel:
                 coletor.HOME_PASTURES, coletor.HOME_PC):
             escolhas.append(f"homes: /home {self._home('home_pastures')} (pastures) e "
                             f"/home {self._home('home_pc')} (PC)")
+        if self.caixas != pc.Caixas():
+            escolhas.append(self._texto_caixas())
         if self.so_vender.get():
             escolhas.append("só vender, sem coletar")
         if self.vender_100.get():
@@ -642,6 +683,136 @@ class Painel:
         print(f"{coletor.hora()} escolhido no painel: a home de frente para "
               + ("as pastures" if chave == "home_pastures" else "o PC")
               + f" é a /home {escolhido}")
+
+    # ----- as boxes do PC: os nomes, de quais pega e em qual guarda -----
+
+    def _texto_caixas(self):
+        c = self.caixas
+        return (f"pega de {c.descricao()}; guarda os que ficam (100%, shiny, HA) "
+                + (f"na {c.nome(c.guardar)}" if c.guardar else ": em nenhuma"))
+
+    def _mostrar_caixas(self):
+        self.resumo_caixas.configure(text=self._texto_caixas()[0].upper()
+                                     + self._texto_caixas()[1:] + ".")
+
+    def abrir_caixas(self):
+        """A janela "Nomear boxes": as 50 caixas do PC, com o nome de cada uma no jogo e
+        se o bot pega os Magikarps dela, e a caixa em que guarda os que ficam."""
+        if self.janela_caixas is not None and self.janela_caixas.winfo_exists():
+            self.janela_caixas.deiconify()
+            self.janela_caixas.lift()
+            return
+        c = self.caixas
+        janela = tk.Toplevel(self.raiz)
+        janela.title(f"{TITULO} · boxes do PC")
+        janela.configure(background=self.cor("fundo"))
+        janela.geometry("%dx%d" % (round(520 * self.escala), round(600 * self.escala)))
+        janela.minsize(round(460 * self.escala), round(360 * self.escala))
+        self.janela_caixas = janela
+        topo = ttk.Frame(janela, padding=(16, 14, 16, 6))
+        topo.pack(fill="x")
+        ttk.Label(topo, text="BOXES DO PC", style="Secao.TLabel").pack(anchor="w")
+        ttk.Label(topo, style="Fraco.TLabel", justify="left", wraplength=460 * self.escala,
+                  text="Marque de quais boxes o bot pega os Magikarps para vender (ele passa "
+                       "para a seguinte quando uma acaba) e em qual guarda os que ficam "
+                       "(100%, shiny, HA) quando o time enche deles. O nome é o da box no "
+                       "seu jogo; vazio, o de fábrica (Box 7, ou Pasta 7 com o jogo em "
+                       "português).").pack(anchor="w", pady=(2, 0))
+        meio = ttk.Frame(janela, padding=(16, 6, 0, 0))
+        meio.pack(fill="both", expand=True)
+        lista = tk.Canvas(meio, highlightthickness=0, background=self.cor("fundo"))
+        barra = ttk.Scrollbar(meio, orient="vertical", command=lista.yview)
+        lista.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        lista.pack(side="left", fill="both", expand=True)
+        self.lista_caixas = lista
+        linhas = ttk.Frame(lista)
+        lista.create_window(0, 0, window=linhas, anchor="nw")
+        linhas.bind("<Configure>", lambda e: lista.configure(scrollregion=lista.bbox("all")))
+
+        def rolar(evento):
+            lista.yview_scroll(-1 if evento.delta > 0 else 1, "units")
+        janela.bind("<MouseWheel>", rolar)
+
+        for coluna, texto in enumerate(("BOX", "NOME NO JOGO", "PEGAR", "GUARDAR")):
+            ttk.Label(linhas, text=texto, style="Secao.TLabel").grid(
+                row=0, column=coluna, sticky="w", padx=(0, 12), pady=(0, 4))
+        self.guardar_em = tk.IntVar(value=c.guardar or 0)
+        self.campos_caixas = {}
+        ttk.Radiobutton(linhas, text="nenhuma", variable=self.guardar_em, value=0,
+                        takefocus=0).grid(row=1, column=3, sticky="w", pady=(0, 4))
+        for n in range(1, pc.N_CAIXAS + 1):
+            linha = n + 1
+            ttk.Label(linhas, text=f"Box {n}").grid(row=linha, column=0, sticky="w",
+                                                     padx=(0, 12))
+            nome = tk.StringVar(value=c.nomes.get(n, ""))
+            ttk.Entry(linhas, textvariable=nome, width=24).grid(
+                row=linha, column=1, sticky="w", padx=(0, 12), pady=1)
+            pegar = tk.BooleanVar(value=n in c.ativas)
+            ttk.Checkbutton(linhas, variable=pegar, takefocus=0).grid(
+                row=linha, column=2, sticky="w", padx=(10, 12))
+            ttk.Radiobutton(linhas, variable=self.guardar_em, value=n, takefocus=0).grid(
+                row=linha, column=3, sticky="w", padx=(14, 0))
+            self.campos_caixas[n] = (nome, pegar)
+        botoes = ttk.Frame(janela, padding=(16, 10))
+        botoes.pack(fill="x")
+        ttk.Button(botoes, text="Salvar", style="Ligar.TButton", takefocus=0,
+                   command=self._salvar_caixas).pack(side="right")
+        ttk.Button(botoes, text="Cancelar", takefocus=0,
+                   command=self._fechar_caixas).pack(side="right", padx=(0, 8))
+        janela.protocol("WM_DELETE_WINDOW", self._fechar_caixas)
+        _barra_de_titulo(janela, escura=self.tema == "escuro")
+
+    def _fechar_caixas(self):
+        if self.janela_caixas is not None:
+            self.janela_caixas.destroy()
+        self.janela_caixas = None
+
+    def _caixas_da_janela(self):
+        """As escolhas da janela "Nomear boxes", conferidas: (Caixas, None) ou (None, o
+        problema)."""
+        nomes = {n: nome.get().strip() for n, (nome, _) in self.campos_caixas.items()
+                 if nome.get().strip()}
+        ativas = [n for n, (_, pegar) in self.campos_caixas.items() if pegar.get()]
+        guardar = self.guardar_em.get() or None
+        for n, nome in nomes.items():
+            letras = pc.letras_desconhecidas(nome)
+            if letras:
+                return None, (f"O nome da Box {n} tem letras que o bot não sabe ler: "
+                              + " ".join(letras) + ". Use só letras, números e acentos.")
+        if not ativas:
+            return None, "Marque ao menos uma box para o bot pegar os Magikarps."
+        if guardar in ativas:
+            return None, (f"A Box {guardar} está marcada para pegar e para guardar. A de "
+                          "guardar não pode ser de pegar: o bot traria de volta o que "
+                          "guardou.")
+        caixas = pc.Caixas(nomes, ativas, guardar)
+        donos = {}
+        for n in range(1, pc.N_CAIXAS + 1):
+            for texto in caixas.textos(n):
+                if texto in donos:
+                    return None, (f"A Box {donos[texto]} e a Box {n} ficaram com o mesmo "
+                                  f"nome, \"{texto}\": o bot não saberia qual é qual.")
+                donos[texto] = n
+        return caixas, None
+
+    def _salvar_caixas(self):
+        caixas, problema = self._caixas_da_janela()
+        if problema:
+            messagebox.showwarning("Boxes do PC", problema, parent=self.janela_caixas)
+            return
+        self._fechar_caixas()
+        if caixas == self.caixas:
+            return
+        self.caixas = caixas
+        _guardar_preferencia("caixas", {
+            "nomes": {str(n): nome for n, nome in caixas.nomes.items()},
+            "ativas": caixas.ativas, "guardar": caixas.guardar})
+        self._mostrar_caixas()
+        if self.bot:
+            self.bot.caixas = caixas
+            self.bot.boxes_conferidas = False  # confere as novas na próxima ida ao PC
+        print(f"{coletor.hora()} escolhido no painel: {self._texto_caixas()}")
 
     def _confirmar_frente_do_pc(self):
         """Só vender sem VIP: o aviso de deixar o personagem de frente para o PC. True se
@@ -719,7 +890,8 @@ class Painel:
              ("Só abrir o PC", "abrir_pc"), ("Coletar agora", "coletar"),
              ("Olhar as pastures", "olhar"), ("Conferir a carteira", "carteira"),
              ("/home das pastures", "home_pastures"), ("/home do PC", "home_pc"),
-             ("Fingir que foi para o spawn", "spawn"), ("Zerar as esperas", "esperas"))
+             ("Fingir que foi para o spawn", "spawn"), ("Zerar as esperas", "esperas"),
+             ("Guardar os que ficam", "guardar"))
 
     def abrir_desenvolvedor(self):
         """A janela do modo desenvolvedor (o botão escondido: Ctrl+Shift+clique na
@@ -992,6 +1164,8 @@ def verificar(arquivo):
         linhas.append(f"fontes: {', '.join(leitor.FONTES)}; referências do PC: " + ", ".join(
             f"{nome} {len(pc._referencia(nome)[0])}x{len(pc._referencia(nome))}"
             for nome in pc.TEXTOS))
+        linhas.append(f"letras dos títulos do PC: {len(pc._glifos())}; 'Magikarp 100': "
+                      f"{len(pc._desenho_do_titulo('Magikarp 100')[0])} de largura")
         linhas.append(f"ícone: {ICONE.exists()}; aberto de dentro do zip: {_dentro_do_zip()}")
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         user32.CreateDesktopW.restype = wintypes.HANDLE

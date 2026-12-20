@@ -462,6 +462,29 @@
   de cada tema ficam em `painel.TEMAS`; a barra de título fica escura pelo
   `DwmSetWindowAttribute` (atributo 20).
 
+## O HA, as caixas pelo nome e a caixa de guardar (20/12/2026, v5)
+
+- O HA (habilidade oculta) está na dica do /sts, numa linha "HA: Não" em verde escuro
+  (0, 170, 0), itálico, entre o "Paradox" e a "Habilidade". As duas imagens da dica que o
+  bot tem (`sts_dica.png` e `amostra_dica.png`) leem "HA: N" na fonte do jogo do dono.
+  "HA: Sim" não foi visto no jogo: o teste o desenha. Sem a linha (HA não lido), não
+  vende.
+- O título da caixa é desenhado com a Unifont em negrito, como os textos do PC (veja a
+  seção abaixo), e o desenho de "Magikarp 100" bate pixel a pixel com um print do dono
+  (o título tem 26 pixels de altura na tela de referência: o `ref_box1` cortava as 2
+  linhas de baixo, sem tinta no "Box"). O bot mede a largura dos pixels brancos do título
+  e compara só com os nomes dessa largura, na posição achada (±2 pixels): uns
+  centésimos de segundo por olhada, com as 50 caixas. "Box 1" e "Box 2" começam no mesmo
+  x (900), apesar de terem larguras diferentes: o jogo centraliza arredondando.
+- `pc_caixa_nomeada*.png`: o `pc_box1` e o `pc_time_cheio` com a faixa do título tirada
+  do print do dono (achado no lugar exato pela moldura do PC: 3053 de 3150 pixels iguais).
+- Espaço vazio da caixa: no quadrado de ±45 pixels em volta do centro, uma cor só (o
+  ocupado tem mais de 20).
+- Guardar: clique esquerdo no Pokémon do time (ele fica no cursor, e o botão "Release"
+  aparece), clique num espaço vazio da caixa. Ainda não visto no jogo de verdade: o teste
+  é com um PC de mentira. Antes, o bot passa o mouse no slot e confere o nome "Magikarp"
+  no painel da esquerda.
+
 ## O PC em português e o "só vender" sem VIP (19/12/2026, v5)
 
 - O relato: na máquina de um amigo (sem VIP, área 1920x1057, interface 3), o bot andava

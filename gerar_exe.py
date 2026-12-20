@@ -27,7 +27,7 @@ import gravador  # noqa: E402  (a versão do código, que o exe mostra no regist
 
 NOME = "carsex"
 ZIP = PASTA / f"{NOME}.zip"
-RECURSOS = (["ascii.png", "ascii_original.png", "bot.ico"]
+RECURSOS = (["ascii.png", "ascii_original.png", "bot.ico", "unifont_latin.txt"]
             + sorted(p.name for p in PASTA.glob("ref_*.png")))
 FOTO = PASTA / "testes" / "saida" / "exe_painel.png"
 

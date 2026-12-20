@@ -308,6 +308,42 @@ def passo5(_):
     resultados.append(ok)
     relatar(f"{'ok' if ok else 'FALHOU'}: as homes no bot ligado: {mudadas}; vazia, volta a "
             f"{p.bot.voltar_cmd}")
+    # Nomear boxes: o que a janela recusa (sem salvar nada) e o que vale no bot ligado
+    avisos = []
+    aviso_real = painel.messagebox.showwarning
+    painel.messagebox.showwarning = lambda titulo, texto, **k: avisos.append(texto)
+    try:
+        recusas = []
+        for mudar_campos in (
+                lambda c, g: c[4][1].set(True) or g.set(4),        # pegar e guardar na 4
+                lambda c, g: [c[n][1].set(False) for n in (1, 2, 3)],  # nenhuma ativa
+                lambda c, g: c[9][0].set("Box 2"),                  # o nome de outra
+                lambda c, g: c[7][0].set("ポケモン")):              # letras fora do latim
+            p.abrir_caixas()
+            mudar_campos(p.campos_caixas, p.guardar_em)
+            p._salvar_caixas()
+            recusas.append(p.janela_caixas is not None and len(avisos) == len(recusas) + 1)
+            p._fechar_caixas()
+        recusado_sem_salvar = all(recusas) and "caixas" not in painel._preferencias()
+        p.abrir_caixas()
+        for n, nome in ((4, "Magikarp 100"), (50, "Breed")):
+            p.campos_caixas[n][0].set(nome)
+        p.campos_caixas[48][1].set(True)
+        p.guardar_em.set(4)
+        p._salvar_caixas()
+    finally:
+        painel.messagebox.showwarning = aviso_real
+    guardado = painel._preferencias().get("caixas")
+    ok = (recusado_sem_salvar and p.janela_caixas is None
+          and p.bot.caixas == p.caixas == painel._caixas_das_preferencias(painel._preferencias())
+          and p.bot.caixas.ativas == [1, 2, 3, 48] and p.bot.caixas.guardar == 4
+          and p.bot.caixas.nomes == {4: "Magikarp 100", 50: "Breed"}
+          and not p.bot.boxes_conferidas and "Box 48" in p.resumo_caixas.cget("text")
+          and "Magikarp 100" in p.resumo_caixas.cget("text"))
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: Nomear boxes: recusa pegar e guardar na mesma box, "
+            f"nenhuma ativa, nomes repetidos e letras desconhecidas ({len(avisos)} avisos); o "
+            f"exemplo do dono vale no bot ligado e fica guardado: {guardado}")
     # o modo desenvolvedor: a janela escondida (Ctrl+Shift+clique na bolinha)
     ligado = bool(p.bolinha.bind("<Control-Shift-Button-1>"))
     if ESCONDIDO:

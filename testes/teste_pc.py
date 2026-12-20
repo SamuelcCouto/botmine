@@ -25,7 +25,7 @@ from pathlib import Path
 PASTA = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PASTA))
 
-from PIL import Image, ImageDraw  # noqa: E402
+from PIL import Image  # noqa: E402
 
 import coletor  # noqa: E402
 import fundo  # noqa: E402
@@ -54,18 +54,25 @@ FECHADO = Image.open(AMOSTRAS / "sts_vazio.png").convert("RGB")  # outra tela: s
 X0, Y0, X1, Y1 = pc.TEXTOS["box1"]
 
 
-def caixa_com_nome(nome, numero):
-    """A imagem do PC numa caixa: "Box 1" a "Box 3" são as reais; outro nome, um título
-    desenhado, diferente para cada caixa (`numero`)."""
+def caixa_com_nome(nome, numero=0):
+    """A imagem do PC numa caixa: "Box 1" a "Box 3" são as reais; outro nome, desenhado
+    com a fonte do PC (a do jogo), centrado no lugar do "Box 1", como o jogo faz."""
     if nome in ("Box 1", "Box 2", "Box 3"):
         return BOX[int(nome[-1])]
     imagem = BOX[1].copy()
-    desenho = ImageDraw.Draw(imagem)
-    desenho.rectangle((X0, Y0, X1 - 1, Y1 - 1), fill=BOX[1].getpixel((X0, Y0)))
-    for bit in range(8):
-        if (numero >> bit) & 1:
-            desenho.rectangle((X0 + 4 + 10 * bit, Y0 + 6, X0 + 10 + 10 * bit, Y0 + 18),
-                              fill=pc.BRANCO)
+    px = imagem.load()
+    fundo_do_titulo = px[X0 - 2, Y0 + 12]
+    for y in range(156, 192):
+        for x in range(790, 1110):
+            if px[x, y] == pc.BRANCO:
+                px[x, y] = fundo_do_titulo
+    desenho = pc._desenho_do_titulo(nome)
+    inicio, largura = pc._tinta(desenho)
+    esquerda = 943 - largura // 2  # o centro do "Box 1" nas imagens reais
+    for y, linha in enumerate(desenho):
+        for x, tinta in enumerate(linha):
+            if tinta:
+                px[esquerda + x - inicio, pc.Y_TITULO + y] = pc.BRANCO
     return imagem
 
 
@@ -104,7 +111,7 @@ SEM_ESPERA = types.SimpleNamespace(sleep=lambda s: None, time=time.time)
 originais = {(m, nome): getattr(m, nome) for m, nome in (
     (fundo, "ver"), (fundo, "clicar_esquerdo"), (fundo, "mover"), (fundo, "tamanho"),
     (fundo, "tecla"), (fundo, "limpar_tela"), (fundo, "motivo_para_esperar"),
-    (pc, "time"), (pc, "_trazer"), (pc, "vagas_no_time"))}
+    (pc, "time"), (pc, "_trazer"), (pc, "vagas_no_time"), (pc, "_guardar"))}
 
 
 def usar(falso, em_uso=None):
@@ -140,7 +147,10 @@ print("1. procurando as caixas Box 1, Box 2 e Box 3")
 confere([pc.caixa_atual(BOX[n]) for n in (1, 2, 3)] == [1, 2, 3],
         "lê o nome das 3 caixas nas imagens reais do PC")
 confere(pc.aberto(BOX[1]) and not pc.aberto(FECHADO), "sabe se o PC está aberto")
-confere(pc.caixa_atual(caixa_com_nome("Fazenda", 5)) is None, "outro nome não é Box 1 a 3")
+confere(pc.caixa_atual(caixa_com_nome("Fazenda", 5)) is None,
+        "um nome que não está no painel não é caixa nenhuma")
+confere([pc.caixa_atual(caixa_com_nome(f"Box {n}")) for n in (4, 11, 37, 50)] == [4, 11, 37, 50],
+        "lê as outras caixas de fábrica (Box 4 a Box 50), desenhadas com a fonte do PC")
 # o jogo em português: "Equipe" e "Pasta 1" a "Pasta 3" (as imagens de verdade, com os
 # textos trocados pelos que o jogo em português desenha)
 BOX_PT = {n: Image.open(AMOSTRAS / f"pc_box{n}_pt.png").convert("RGB") for n in (1, 2, 3)}
@@ -159,9 +169,8 @@ confere(resultado == 1 and falso.cliques == 2, f"abre na Box 3, vai à Box 1: {f
 resultado, falso = procurar(PADRAO, 0, 3)
 confere(resultado == 3 and falso.cliques == 2, f"da Box 1 à Box 3: {falso.cliques} passadas")
 resultado, falso = procurar(PADRAO, 10, 1)
-confere(resultado == 1 and falso.cliques == 10 + 2 * pc.SONDAR,
-        f"abre na Box 11 (nome que o bot não usa): tenta {pc.SONDAR} à direita e volta pela "
-        f"esquerda, {falso.cliques} passadas")
+confere(resultado == 1 and falso.cliques == 10,
+        f"abre na Box 11: sabe onde está e vai direto pela esquerda, {falso.cliques} passadas")
 resultado, falso = procurar(["Lendários"] + PADRAO[:3], 0, 1)
 confere(resultado == 1 and falso.cliques == 1,
         f"uma caixa antes da Box 1: a seta da direita chega nela ({falso.cliques} passada)")
@@ -185,8 +194,8 @@ resultado, falso = procurar(["Box 2", "Box 1", "Box 3"] + [f"X{i}" for i in rang
                             da_volta=True)
 confere(resultado == 2, f"fora de ordem, num PC que dá a volta ({falso.cliques} passadas)")
 resultado, falso = procurar(["Box 1", "Fazenda"] + PADRAO[2:], 0, 2)
-confere("configuração das boxes está incorreta" in resultado and "\"Box 2\"" in resultado
-        and falso.cliques == pc.MAX_PASSADAS,
+confere("configuração das boxes está incorreta" in resultado and "Box 2" in resultado
+        and "Nomear boxes" in resultado and falso.cliques == pc.MAX_PASSADAS,
         f"sem a Box 2: para depois de {falso.cliques} passadas, com o aviso das boxes")
 resultado, falso = procurar([f"Time {i}" for i in range(30)], 7, 1, da_volta=True)
 confere("configuração das boxes está incorreta" in resultado and falso.cliques == pc.MAX_PASSADAS,
@@ -196,7 +205,51 @@ confere("configuração das boxes está incorreta" in resultado and falso.clique
         f"PC com uma caixa só, de outro nome: para em {falso.cliques} passadas")
 resultado, falso = procurar(PADRAO, 20, 1, fecha_com=3)
 confere(resultado == "fechou" and falso.cliques == 3, "o PC fecha no meio: desiste sem parar o bot")
-print(f"  (o aviso: {pc.CONFIGURACAO.format(n=2, p=pc.MAX_PASSADAS)})")
+print(f"  (o aviso: {pc.CONFIGURACAO.format(nome='Box 2', n=2, p=pc.MAX_PASSADAS)})")
+
+print("1b. boxes com nome (Configurações > Nomear boxes)")
+# o exemplo do dono (19/12/2026): pega das Box 1, 2, 3 e 48; guarda na "Magikarp 100" (a 4)
+SUAS = pc.Caixas({4: "Magikarp 100", 50: "Breed"}, ativas=[1, 2, 3, 48], guardar=4)
+NOMEADA = Image.open(AMOSTRAS / "pc_caixa_nomeada.png").convert("RGB")
+confere(pc.caixa_atual(NOMEADA, SUAS) == 4 and pc.caixa_atual(NOMEADA) is None,
+        "o título \"Magikarp 100\" de verdade (de um print do jogo): é a Box 4 com o nome no "
+        "painel, e nenhuma sem")
+confere(pc.caixa_atual(caixa_com_nome("Box 4"), SUAS) is None
+        and pc.caixa_atual(caixa_com_nome("Breed"), SUAS) == 50,
+        "com nome no painel, a caixa só é reconhecida por ele")
+confere(SUAS.ativas == [1, 2, 3, 48] and SUAS.todas() == [1, 2, 3, 48, 4]
+        and SUAS.descricao() == "Box 1, Box 2, Box 3 e Box 48"
+        and pc.Caixas(ativas=[1, 4], guardar=4).ativas == [1],
+        "as ativas, a de guardar (que nunca é ativa) e a descrição para o registro")
+DONO = ([f"Box {i}" for i in range(1, 4)] + ["Magikarp 100"] + [f"Box {i}" for i in range(5, 50)]
+        + ["Breed"])
+falso = PCFalso(DONO, 0, da_volta=True)
+usar(falso)
+try:
+    imagem = pc.ir_para(48, falso.ver(), SUAS)
+    confere(pc.caixa_atual(imagem, SUAS) == 48 and falso.cliques == 3,
+            f"da Box 1 à Box 48: pela esquerda, dando a volta ({falso.cliques} passadas)")
+    imagem = pc.ir_para(4, imagem, SUAS)
+    confere(pc.caixa_atual(imagem, SUAS) == 4 and falso.caixa() == "Magikarp 100"
+            and falso.cliques == 3 + 6,
+            f"da Box 48 à \"Magikarp 100\": pela direita ({falso.cliques - 3} passadas)")
+finally:
+    desfazer()
+resultado, falso = procurar(DONO, 0, 4, da_volta=True)
+confere("incorreta" in resultado and falso.cliques == pc.MAX_PASSADAS,
+        "a Box 4 renomeada no jogo e sem o nome no painel: para, com o aviso das boxes")
+falso = PCFalso(DONO, 0, da_volta=True)
+usar(falso)
+try:
+    pc.ir_para(4, falso.ver(), pc.Caixas({4: "Magikarp 10"}))
+    confere(False, "um nome errado no painel não devia achar a caixa")
+except fundo.Parada as parada:
+    confere("\"Magikarp 10\"" in str(parada), "um nome errado no painel: o aviso diz qual")
+finally:
+    desfazer()
+confere(pc.letras_desconhecidas("Magikarp 100 Ação ñ") == []
+        and pc.letras_desconhecidas("ポケモン") == ["ケ", "ポ", "モ", "ン"],
+        "sabe quais letras não consegue ler (fora do latim)")
 
 
 # ----- 2. o reabastecer -----
@@ -204,18 +257,25 @@ print(f"  (o aviso: {pc.CONFIGURACAO.format(n=2, p=pc.MAX_PASSADAS)})")
 print("2. reabastecer")
 
 
-def reabastecer(nomes, inicio, conferir, em_uso=None, vagas=(2,)):
-    falso = PCFalso(nomes, inicio)
+def reabastecer(nomes, inicio, conferir, em_uso=None, vagas=(2,), caixas=None, guardar=(),
+                da_volta=False):
+    falso = PCFalso(nomes, inicio, da_volta=da_volta)
     usar(falso, em_uso)
     visitadas = []
 
     def trazer():
         visitadas.append(falso.caixa())
         return 1, True
+
+    def guardar_na(slots):
+        visitadas.append(("guardar", falso.caixa(), list(slots)))
+        return len(slots)
     pc._trazer = trazer
+    pc._guardar = guardar_na
     pc.vagas_no_time = lambda imagem: list(vagas)
     try:
-        resultado = pc.reabastecer(lambda: falso.ver(), conferir=conferir)
+        resultado = pc.reabastecer(lambda: falso.ver(), conferir=conferir, caixas=caixas,
+                                   guardar=guardar)
     except fundo.Parada as parada:
         resultado = str(parada)
     finally:
@@ -226,6 +286,12 @@ def reabastecer(nomes, inicio, conferir, em_uso=None, vagas=(2,)):
 resultado, falso, visitadas = reabastecer(PADRAO, 2, conferir=True)
 confere(resultado == 3 and visitadas == ["Box 1", "Box 2", "Box 3"] and falso.teclas == ["esc"],
         f"confere as 3 caixas, pega da 1, 2 e 3 e fecha o PC ({falso.cliques} passadas)")
+resultado, falso, visitadas = reabastecer(DONO, 0, conferir=True, caixas=SUAS,
+                                          guardar=[2, 3, 4, 5, 6], da_volta=True)
+confere(resultado == 4 and visitadas == [("guardar", "Magikarp 100", [2, 3, 4, 5, 6]), "Box 1",
+                                         "Box 2", "Box 3", "Box 48"],
+        f"o time cheio dos que ficam: confere as caixas, guarda os 5 na \"Magikarp 100\" e "
+        f"depois traz das Box 1, 2, 3 e 48 ({falso.cliques} passadas)")
 resultado, falso, visitadas = reabastecer(PADRAO, 0, conferir=False, vagas=())
 confere(resultado == 1 and visitadas == ["Box 1"] and falso.cliques == 0,
         "o time encheu na Box 1: nem passa para a Box 2")
@@ -278,6 +344,90 @@ trazidos, olhadas, segundos = depois_da_venda(iter([[4], [4]]), [4])
 # sem esperar: só as duas olhadas (0,4 s cada) e o Esc que fecha o PC (0,8 s)
 confere(trazidos == 1 and olhadas == 3 and segundos < 2,
         f"o slot vendido já aparece vazio: não espera ({segundos:.1f} s com o PC aberto)")
+
+
+# guardar: do time para a caixa, com um PC de mentira que segura o Pokémon no cursor
+class GuardarFalso:
+    def __init__(self, time_, livres, magikarps=None, nao_pega=False, nao_solta=False):
+        self.time = set(time_)  # slots do time ocupados
+        self.livres = set(livres)  # espaços vazios da caixa
+        self.magikarps = set(magikarps if magikarps is not None else time_)
+        self.nao_pega, self.nao_solta = nao_pega, nao_solta
+        self.segurado = self.mouse = None
+        self.guardados = []
+        self.posicoes_time = {pc.no_pc(pc.TIME[s], BOX[1]): s for s in pc.TIME}
+        self.posicoes_caixa = {pc.no_pc(pc.CAIXA[i], BOX[1]): i for i in range(30)}
+
+    def clicar(self, x, y):
+        if (x, y) in self.posicoes_time:
+            slot = self.posicoes_time[(x, y)]
+            if self.segurado is None and slot in self.time and not self.nao_pega:
+                self.time.discard(slot)
+                self.segurado = slot
+            elif self.segurado is not None and slot not in self.time:
+                self.time.add(slot)  # devolvido ao time
+                self.segurado = None
+        elif (x, y) in self.posicoes_caixa:
+            i = self.posicoes_caixa[(x, y)]
+            assert i in self.livres, f"clicou num espaço ocupado da caixa: {i}"
+            if self.segurado is not None and not self.nao_solta:
+                self.livres.discard(i)
+                self.guardados.append(self.segurado)
+                self.segurado = None
+        else:
+            raise AssertionError(f"clique fora do time e da caixa: {(x, y)}")
+
+    def texto(self, imagem, nome):
+        if nome == "release":
+            return self.segurado is not None
+        if nome == "magikarp":
+            return self.posicoes_time.get(self.mouse) in self.magikarps
+        return True
+
+
+def guardar_com(falso):
+    salvos = {nome: getattr(pc, nome) for nome in ("_ver", "vagas_no_time", "livre", "_texto")}
+    salvos_fundo = (fundo.mover, fundo.clicar_esquerdo, fundo.ver, fundo.tamanho)
+    pc._ver = lambda: BOX[1]
+    pc.vagas_no_time = lambda imagem: [s for s in range(2, 7) if s not in falso.time]
+    pc.livre = lambda imagem, i: i in falso.livres
+    pc._texto = falso.texto
+    fundo.mover = lambda x, y: setattr(falso, "mouse", (x, y))
+    fundo.clicar_esquerdo = falso.clicar
+    fundo.ver = lambda: BOX[1]
+    fundo.tamanho = lambda: (1920, 1009)
+    pc.time = SEM_ESPERA
+    try:
+        return pc._guardar([2, 3, 4, 5, 6])
+    finally:
+        for nome, valor in salvos.items():
+            setattr(pc, nome, valor)
+        fundo.mover, fundo.clicar_esquerdo, fundo.ver, fundo.tamanho = salvos_fundo
+        pc.time = originais[(pc, "time")]
+
+
+falso = GuardarFalso([1, 2, 3, 4, 5, 6], livres=[0, 1, 12, 13, 14, 29])
+confere(guardar_com(falso) == 5 and falso.guardados == [2, 3, 4, 5, 6] and falso.time == {1}
+        and falso.livres == {29} and falso.segurado is None,
+        "guarda os 5 nos espaços vazios da caixa, nunca o slot 1 (o Litwick)")
+falso = GuardarFalso([1, 2, 3, 4, 5, 6], livres=[7, 8])
+confere(guardar_com(falso) == 2 and falso.time == {1, 4, 5, 6},
+        "a caixa enche: guarda o que cabe e para")
+falso = GuardarFalso([1, 2, 3, 4, 5, 6], livres=range(30), magikarps=[2, 4, 5, 6])
+confere(guardar_com(falso) == 4 and 3 in falso.time,
+        "o slot 3 não mostra um Magikarp: fica no time")
+falso = GuardarFalso([1, 2, 3], livres=range(30), nao_solta=True)
+confere(guardar_com(falso) == 0 and falso.time == {1, 2, 3} and falso.segurado is None,
+        "a caixa não aceita o Magikarp: devolve ao time e para")
+falso = GuardarFalso([1, 2, 3], livres=range(30), nao_pega=True)
+confere(guardar_com(falso) == 0 and falso.time == {1, 2, 3}, "o Magikarp não fica no cursor: para")
+VAZIOS = [i for i in range(30) if pc.livre(Image.open(AMOSTRAS / "pc_caixa_nomeada_time_cheio.png")
+                                           .convert("RGB"), i)]
+confere(VAZIOS == [0, 1, 12, 13, 14, 20, 21, 22, 23, 29],
+        f"os espaços vazios de uma caixa de verdade: {VAZIOS}")
+confere(not any(pc.livre(BOX[1], i) is False and False for i in range(30))
+        and [i for i in range(30) if pc.livre(BOX[1], i)] == list(range(30)),
+        "uma caixa vazia de verdade: os 30 espaços vazios")
 
 
 # ----- 3. o /pc e o PC ao lado das pastures -----
@@ -526,6 +676,42 @@ com_caminho(caminho, bot.abrir_pc)
 com_caminho(caminho, bot.voltar_do_pc)
 confere(caminho.passos[-2:] == [("a", BLOCO), ("a", BLOCO)],
         "de volta ao 4º ninho sem ver os 4: anda mais um bloco para o meio")
+
+
+# o time cheio dos que ficam (100%, shiny, HA): guarda na caixa de guardar e traz outros
+print("3b. o time cheio dos que ficam")
+bipes = []
+ctypes_real = coletor.ctypes
+coletor.ctypes = types.SimpleNamespace(windll=types.SimpleNamespace(
+    kernel32=types.SimpleNamespace(Beep=lambda f, d: bipes.append(1))))
+try:
+    bot = coletor.Bot(False, caixas=SUAS)
+    chamadas = []
+    trazer = [4]
+    bot.reabastecer = lambda guardar=(): chamadas.append(list(guardar)) or trazer[0]
+    bot.vendedor.ficam = {2: "100%", 3: "shiny", 4: "HA", 6: "100%"}
+    bot.time_cheio()
+    confere(chamadas == [[2, 3, 4, 6]] and not bipes and bot.guardar_depois == 0,
+            "guarda os que ficam (os slots 2, 3, 4 e 6; o 5, não lido, fica) e traz outros, "
+            "sem bipe")
+    trazer[0] = 0
+    bot.time_cheio()
+    bot.time_cheio()
+    confere(chamadas == [[2, 3, 4, 6]] * 2 and len(bipes) == 1
+            and bot.guardar_depois > time.time() + coletor.GUARDAR_DE_NOVO - 5,
+            "sem conseguir trocar (a caixa cheia?): avisa uma vez, com bipe, e só tenta de novo "
+            f"em {coletor.GUARDAR_DE_NOVO // 60} min, não a cada venda")
+    bot = coletor.Bot(False)
+    bot.reabastecer = lambda guardar=(): chamadas.append(list(guardar)) or 4
+    bot.vendedor.ficam = {2: "100%"}
+    chamadas.clear()
+    bipes.clear()
+    bot.time_cheio()
+    bot.time_cheio()
+    confere(chamadas == [] and len(bipes) == 1,
+            "sem caixa de guardar no painel: não abre o PC, avisa uma vez com bipe (como antes)")
+finally:
+    coletor.ctypes = ctypes_real
 
 
 # ----- 4. o ninho da mira -----

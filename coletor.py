@@ -1,11 +1,13 @@
 """carsex: coleta os ovos de 4 pastures e vende Magikarps no /sts, em segundo plano.
 
 Vende um Magikarp a cada 2:05 (os 2 min do /sts mais 5 s de folga). Depois de
-cada venda, traz Magikarps das Box 1, 2 e 3 do PC para os slots vazios do time: com a
-chave VIP ligada no painel, pelo /pc (e, se ele não abrir, pelo PC ao lado das pastures);
-sem VIP, direto pelo PC ao lado das pastures.
-Nunca vende o slot 1 (Litwick) nem shiny; 100%, só com a opção marcada no painel.
-Com a opção "só vender" do painel, não coleta nem anda: só vende e traz das Box 1 a 3
+cada venda, traz Magikarps das caixas ativas do PC (de começo, as Box 1, 2 e 3; o painel
+muda) para os slots vazios do time: com a chave VIP ligada no painel, pelo /pc (e, se ele
+não abrir, pelo PC ao lado das pastures); sem VIP, direto pelo PC ao lado das pastures.
+Nunca vende o slot 1 (Litwick), shiny nem HA; 100%, só com a opção marcada no painel.
+Com o time cheio dos que ficam (100%, shiny, HA), guarda-os na caixa de guardar escolhida
+no painel e traz outros.
+Com a opção "só vender" do painel, não coleta nem anda: só vende e traz das caixas
 pelo /pc ou, sem VIP, pelo PC que está na frente do personagem (parado de frente para
 ele); se esse PC não abrir (o servidor mandou para o spawn?), usa o /home pc (a home
 marcada de frente para o PC) e tenta de novo.
@@ -89,6 +91,9 @@ HOME_PC = "pc"               # 4 pastures e de frente para o PC
 # só vender, sem VIP: depois do /home pc, espera o teleporte e tenta abrir o PC estas vezes
 ESPERA_TELEPORTE = 4
 TENTATIVAS_NO_PC = 2
+# sem conseguir trocar os Magikarps que ficam (a caixa de guardar cheia?), tenta de novo depois
+# deste tanto de segundos, e não a cada venda
+GUARDAR_DE_NOVO = 10 * 60
 SEM_OVO_SUSPEITO = 20 * 60   # sem ovo por 20 min (o normal é 2 a 5): talvez não sejam elas
 # vendo ovo, mas sem pegar nenhum por 20 min: talvez a câmera tenha virado e o bot
 # confunda outra coisa com os ninhos. O /home breed põe o personagem no lugar marcado
@@ -165,7 +170,7 @@ def guardar(imagem, nome):
 class Bot:
     def __init__(self, vender_de_verdade=False, parar=None, respiro=RESPIRO,
                  vender_100=False, so_vender=False, vip=True, home_pastures=HOME_PASTURES,
-                 home_pc=HOME_PC):
+                 home_pc=HOME_PC, caixas=None):
         self.parar = parar or threading.Event()  # o botão Desligar do painel
         # segundos sem você no Minecraft (e depois de ligar) até o bot mexer nele; o
         # painel muda
@@ -177,6 +182,11 @@ class Bot:
         # os nomes das homes (o painel muda): de frente para as pastures e para o PC
         self.home_pastures = nome_de_home(home_pastures, HOME_PASTURES)
         self.home_pc = nome_de_home(home_pc, HOME_PC)
+        # as caixas do PC: os nomes, de quais pega os Magikarps e em qual guarda os que
+        # ficam (o painel muda)
+        self.caixas = caixas or pc.Caixas()
+        self.guardar_depois = 0.0  # a caixa de guardar falhou: tenta de novo a partir daqui
+        self.avisou_time_cheio = False  # já avisou que o time só tem os que ficam
         self.ultima_ida_ao_pc = 0.0  # o último /home pc (só vender, sem VIP)
         self.ida_ao_pc_agora = True  # a primeira vez que o PC da frente não abre: na hora
         # o modo desenvolvedor do painel: ações pedidas para fazer já (veja atender)
@@ -217,7 +227,7 @@ class Bot:
         # (sem VIP, por exemplo): aí o bot usa o PC ao lado das pastures
         self.comando_pc = None
         self.falhas_do_comando = 0
-        self.boxes_conferidas = False  # já viu que Box 1, 2 e 3 existem (uma vez por ligada)
+        self.boxes_conferidas = False  # já viu que as caixas existem (uma vez por ligada)
         self.volta_do_pc = None        # (tecla, ninho) para voltar do PC ao lado das pastures
         self.pc_do_lado = None         # o PC que abriu da última vez: "da direita" ou "da esquerda"
         self.estado = "ligando"     # o que está fazendo agora (o painel mostra)
@@ -613,8 +623,9 @@ class Bot:
                   f"({'+' if ganho >= 0 else '−'}{carteira.texto(abs(ganho))} desde que "
                   f"ligou)")
 
-    def reabastecer(self):
-        """Traz Magikarps das Box 1, 2 e 3 do PC para o time."""
+    def reabastecer(self, guardar=()):
+        """Traz Magikarps das caixas ativas do PC para o time; antes, leva os slots
+        `guardar` (os que ficam) para a caixa de guardar."""
         if not self.vip and not self.so_vender and self.fora_desde is not None:
             # sem VIP, o PC é o ao lado das pastures, e daqui o bot não anda até ele
             if not self.avisou_sem_pc:
@@ -626,25 +637,65 @@ class Bot:
         print(hora(), "abrindo o PC")
         try:
             trazidos = pc.reabastecer(self.abrir_pc, conferir=not self.boxes_conferidas,
-                                      vagas=self.vendedor.vagas)
+                                      vagas=self.vendedor.vagas, caixas=self.caixas,
+                                      guardar=guardar)
         finally:
             self.voltar_do_pc()
         if trazidos is None:
             print("  não consegui abrir o PC; tento de novo depois da próxima venda")
+            self.avisar_proxima_venda()
+            return None
         else:
             self.boxes_conferidas = True
-            print(f"  trouxe {trazidos} Magikarp(s) das Box 1 a 3 para o time")
+            print(f"  trouxe {trazidos} Magikarp(s) das caixas "
+                  f"{self.caixas.descricao()} para o time")
             if trazidos or self.vendedor.vendeu:
                 self.sem_magikarps = False
             elif not self.sem_magikarps:
                 self.sem_magikarps = True
-                print("  AVISO: não achei Magikarp para trazer das Box 1 a 3; sigo tentando "
-                      "a cada venda")
+                print(f"  AVISO: não achei Magikarp para trazer das caixas "
+                      f"{self.caixas.descricao()}; sigo tentando a cada venda")
             if trazidos and not self.vendedor.vendeu:
                 # não havia o que vender: tenta assim que os 2:05 da última venda passarem
                 self.vendedor.proxima = max(self.vendedor.liberada() - ANTECEDENCIA,
                                             time.time())
         self.avisar_proxima_venda()
+        return trazidos
+
+    def time_cheio(self):
+        """O time só tem Pokémon que o bot não vende: leva os Magikarps que ficam (100%,
+        shiny, HA) para a caixa de guardar e traz outros. Sem caixa de guardar (ou com
+        ela cheia), avisa você uma vez, com um bipe, e segue coletando os ovos."""
+        ficam = self.vendedor.ficam
+        if self.caixas.guardar and ficam:
+            if time.time() < self.guardar_depois:
+                return
+            caixa = self.caixas.nome(self.caixas.guardar)
+            self.estado = f"guardando os Magikarps que ficam na {caixa}"
+            print("  levo para a " + caixa + " os Magikarps que ficam: " + ", ".join(
+                f"slot {slot} ({motivo})" for slot, motivo in sorted(ficam.items())))
+            if self.reabastecer(guardar=sorted(ficam)):
+                self.avisou_time_cheio = False
+                return
+            # a caixa cheia ou as ativas sem Magikarp: não abre o PC a cada venda
+            self.guardar_depois = time.time() + GUARDAR_DE_NOVO
+            if self.avisou_time_cheio:
+                return
+            self.avisou_time_cheio = True
+            print(f"  AVISO: não consegui trocar os Magikarps que ficam (a {caixa} está "
+                  f"cheia? as caixas {self.caixas.descricao()} sem Magikarp?). Tento de novo "
+                  f"em {GUARDAR_DE_NOVO // 60} min; enquanto isso, sigo coletando os ovos.")
+            ctypes.windll.kernel32.Beep(800, 600)
+            return
+        if self.avisou_time_cheio:
+            return
+        self.avisou_time_cheio = True
+        print("  AVISO: o time só tem Pokémon que eu não vendo. "
+              + ("Tire algum do time" if self.caixas.guardar else
+                 "Escolha uma caixa para guardar os que ficam (Configurações > Nomear "
+                 "boxes) ou tire algum do time")
+              + "; enquanto isso, sigo coletando os ovos.")
+        ctypes.windll.kernel32.Beep(800, 600)
 
     def abrir_pc(self):
         """Abre o PC. Com VIP: pelo /pc e, se ele não abrir, pelo PC ao lado das
@@ -790,13 +841,21 @@ class Bot:
             imagem = self.abrir_pc()
             try:
                 if imagem is not None:
-                    print("  o PC abriu: " + (f"caixa {pc.caixa_atual(imagem)}"
-                                              if pc.caixa_atual(imagem)
-                                              else "numa caixa que não é Box 1 a 3")
+                    caixa = pc.caixa_atual(imagem, self.caixas)
+                    print("  o PC abriu: " + (f"caixa {caixa}, {self.caixas.nome(caixa)}"
+                                              if caixa else "numa caixa que não reconheço")
                           + f", vagas no time: {pc.vagas_no_time(imagem) or 'nenhuma'}")
                     pc._fechar()
             finally:
                 self.voltar_do_pc()
+        elif acao == "guardar":
+            if not self.caixas.guardar:
+                print("  escolha a caixa de guardar em Configurações > Nomear boxes")
+            elif not self.vendedor.ficam:
+                print("  a última ida ao /sts não viu Magikarp que fica (100%, shiny, HA) "
+                      "no time: use \"Vender agora\" antes")
+            else:
+                self.reabastecer(guardar=sorted(self.vendedor.ficam))
         elif acao == "coletar":
             motivo = self.rodada()
             self.proxima_coleta = time.time() + INTERVALO
@@ -840,8 +899,12 @@ class Bot:
         print(hora(), "abrindo o /sts")
         motivo = self.vendedor.tentar()
         if not motivo and self.vendedor.tem_vaga:
-            self.estado = "trazendo Magikarps das Box 1 a 3"
+            self.estado = f"trazendo Magikarps das caixas {self.caixas.descricao()}"
             self.reabastecer()
+        elif not motivo and self.vendedor.bloqueado:
+            self.time_cheio()
+        if not self.vendedor.bloqueado:
+            self.avisou_time_cheio = False
         if (not motivo and self.fora_desde is not None
                 and not self.so_vender and self.tentar_voltar()):
             self.proxima_coleta = 0.0  # de volta: coleta já
@@ -877,7 +940,9 @@ class Bot:
             f"{sorted(i + 1 for i, t in self.vazio_de_perto.items() if agora - t < VAZIO_DE_PERTO)}",
             f"Ovos coletados nesta sessão: {self.ovos}; /pc: "
             f"{ {None: 'ainda não sei', True: 'funciona', False: 'não funciona'}[self.comando_pc]}; "
-            f"Box 1 a 3 conferidas: {self.boxes_conferidas}",
+            f"caixas conferidas: {self.boxes_conferidas}; caixas: as ativas "
+            f"{self.caixas.descricao()}, a de guardar "
+            f"{self.caixas.nome(self.caixas.guardar) if self.caixas.guardar else 'nenhuma'}",
             f"Vendas nesta sessão: {v.quantidade} ({v.total}); /sts sem abrir seguidos: "
             f"{v.falhas}; vendas não confirmadas seguidas: {v.nao_confirmadas}; time só "
             f"com Pokémon que não vendo: {v.bloqueado}; /sts desativado pelo servidor: "

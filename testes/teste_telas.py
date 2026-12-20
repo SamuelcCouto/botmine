@@ -277,10 +277,11 @@ def chat_desenhado(t, cs, linhas, mundo=(40, 90, 40), fonte="ascii.png"):
     return imagem
 
 
-def dica(ivs, preco, shiny="N"):
+def dica(ivs, preco, shiny="N", ha="N"):
     """As linhas da dica de um Magikarp que o bot lê: [[(texto, cor, itálico, espaço depois)]]."""
     return [[("Magikarp", leitor.AMARELO_OURO, False, 0)],
             [(f"Shiny: {shiny}", leitor.AMARELO, True, 0)],
+            [(f"HA: {ha}", leitor.VERDE_ESCURO, True, 0)],
             [(f"IVs: {ivs}%", leitor.AMARELO_OURO, True, 0)],
             [("Pre", leitor.BRANCO, True, 18), (f"{preco}.00", leitor.BRANCO, True, 0)]]
 
@@ -319,9 +320,16 @@ def ler_sts(imagem):
     return {"tela_sts": vendedor.tela_sts(imagem), "dicas": dicas}
 
 
+# a caixa pelo título desenhado com a fonte do PC (Box 1 a 50, e a "Magikarp 100" de um
+# print do dono, em pc_caixa_nomeada*.png)
+CAIXAS_DO_TESTE = pc.Caixas({4: "Magikarp 100"})
+
+
 def ler_pc(imagem):
     atual["imagem"] = imagem
     return {
+        "caixa": pc.caixa_atual(imagem, CAIXAS_DO_TESTE),
+        "livres": [pc.livre(imagem, i) for i in range(len(pc.CAIXA))],
         "textos": {nome: pc._texto(imagem, nome) for nome in pc.TEXTOS},
         "ocupados": [pc.ocupado(imagem, i) for i in range(len(pc.CAIXA))],
         "shiny": [pc.shiny(imagem, i) for i in range(len(pc.CAIXA))],
@@ -366,6 +374,12 @@ for nome, arquivo in (("mundo_noite", "amostra_lanterna.png"), ("mundo_dia1", "a
 imagens["mundo_tarde"] = imagens["pastures_luz_laranja.png"]
 ref_sts = {n: ler_sts(i) for n, i in imagens.items() if n.startswith("sts")}
 ref_pc = {n: ler_pc(i) for n, i in imagens.items() if n.startswith("pc")}
+conferir({n: r["caixa"] for n, r in ref_pc.items() if r["textos"]["party"]} == {
+    "pc_box1.png": 1, "pc_box2.png": 2, "pc_box3.png": 3, "pc_caixa_nomeada.png": 4,
+    "pc_caixa_nomeada_time_cheio.png": 4, "pc_magikarp.png": 1, "pc_time_cheio.png": 1,
+    "pc_box1_pt.png": 1, "pc_box2_pt.png": 2, "pc_box3_pt.png": 3, "pc_magikarp_pt.png": 1,
+    "pc_time_cheio_pt.png": 1},
+    f"referência: as caixas {[(n, r['caixa']) for n, r in ref_pc.items()]}")
 ref_mundo = {n: visao.achar_ninhos(i) for n, i in imagens.items() if n.startswith("mundo")}
 conferir(all(len(ninhos) == 4 for ninhos in ref_mundo.values()), "referência: ninhos")
 conferir([n["ovo"] for n in ref_mundo["mundo_tarde"]] == [False, True, True, True],
@@ -466,8 +480,9 @@ for nome, slot, ivs in (("outra_maquina_97.png", 5, 97), ("outra_maquina_82.png"
     atual["imagem"] = imagens[nome]
     conferir(vendedor.tela_sts(imagens[nome]), f"{nome}: não viu o /sts aberto")
     lida = vendedor.dica_em(*vendedor.no_sts((vendedor.X_PARTY[slot], vendedor.Y_PARTY)))
-    conferir(lida == {"vazio": False, "magikarp": True, "shiny": False, "ivs": ivs,
-                      "preco": 8517} and pode_vender(slot, "Magikarp", lida["ivs"], lida["shiny"]),
+    conferir(lida == {"vazio": False, "magikarp": True, "shiny": False, "ha": False, "ivs": ivs,
+                      "preco": 8517} and pode_vender(slot, "Magikarp", lida["ivs"], lida["shiny"],
+                                                     ha=lida["ha"]),
              f"{nome}: {lida}")
     print(f"outra máquina, slot {slot}: ivs {lida['ivs']}%, {lida['preco']}")
 # com a interface em 2, os espaços vazios da barra de itens, com o chão atrás, ficavam cor
@@ -488,11 +503,14 @@ for fonte in leitor.FONTES:
     for s in (2, 3, 4, 5, 6, 8):
         antes = len(falhas)
         # todos os algarismos, nos IVs e no preço; o último é um que o bot guarda
-        for ivs, preco, shiny in ((10, 23456, "N"), (23, 17890, "N"), (45, 10017, "N"),
-                                  (67, 9999, "N"), (89, 8517, "N"), (100, 12345, "S")):
-            lida = leitor.ler_dica(dica_desenhada(s, dica(ivs, preco, shiny), fonte), s)
+        # e o HA ("HA: Não" ou "HA: Sim", em verde escuro)
+        for ivs, preco, shiny, ha in ((10, 23456, "N", "N"), (23, 17890, "N", "S"),
+                                      (45, 10017, "N", "N"), (67, 9999, "N", "N"),
+                                      (89, 8517, "N", "S"), (100, 12345, "S", "N")):
+            lida = leitor.ler_dica(dica_desenhada(s, dica(ivs, preco, shiny, ha), fonte), s)
             conferir(lida == {"vazio": False, "magikarp": True, "shiny": shiny == "S",
-                              "ivs": ivs, "preco": preco}, f"{fonte}, escala {s}: {lida}")
+                              "ha": ha == "S", "ivs": ivs, "preco": preco},
+                     f"{fonte}, escala {s}: {lida}")
         vazio = [[("Slot vazio", leitor.VERMELHO, False, 0)]]
         lida = leitor.ler_dica(dica_desenhada(s, vazio, fonte), s)
         conferir(lida["vazio"] and not lida["magikarp"], f"{fonte}, escala {s}, vazio: {lida}")

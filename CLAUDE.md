@@ -2,7 +2,8 @@
 
 Bot para o servidor de Cobblemon "Planeta Cobblemon" (Minecraft 1.21.1 Fabric, perfil do
 Modrinth). Coleta os ovos de 4 pastures lado a lado, vende Magikarps no `/sts` a cada 2:05
-e, depois de cada venda, traz Magikarps das Box 1 a 3 do PC para o time. Roda também nas
+e, depois de cada venda, traz Magikarps das caixas escolhidas do PC (de começo, Box 1 a 3)
+para o time. Roda também nas
 máquinas dos amigos do dono (outras telas, outros launchers), como exe. Até 14/12/2026 se
 chamava "Bot das pastures", o nome que esta pasta mantém. O código está no GitHub
 (https://github.com/SamuelcCouto/botmine, público), e os amigos baixam o `carsex.zip` das
@@ -16,14 +17,18 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   não permite manipular arquivos do jogo. Ler o `options.txt` (F3+P, escala da interface
   e FOV) pode.
 - Venda não tem volta. Vender só Magikarp e nunca: o slot 1 (Litwick, que faz os ovos
-  chocarem 2x mais rápido), shiny ou Pokémon cuja dica não deu para ler. IVs 100%, só
+  chocarem 2x mais rápido), shiny, HA (habilidade oculta: a linha "HA: Sim" da dica,
+  pedida pelo dono na v5) ou Pokémon cuja dica não deu para ler (o HA também). IVs 100%, só
   com a opção "Vender também os Magikarps 100%" marcada no painel (começa desmarcada;
   pedida pelo dono na v4).
 - O bot fala com o jogo só por mensagens de janela (PostMessage) e lê a imagem por
   PrintWindow. Não usa o mouse nem o teclado de verdade: o dono usa o PC ao mesmo tempo.
 - Nada que disfarce o bot de jogador humano.
-- Com a opção de vender os 100% desmarcada, tirá-los do time fica com o dono, à mão, de
-  propósito ("pra não ficar anti jogo"). Não automatizar outro jeito de tirá-los.
+- Os que ficam no time (100% com a opção desmarcada, shiny, HA): com o time cheio deles,
+  o bot os leva para a caixa de guardar escolhida no painel e traz outros (pedido do
+  dono na v5; até a v4.5, tirá-los era só à mão, "pra não ficar anti jogo"). Sem caixa
+  de guardar, ficam no time e o dono os tira à mão. Só move do time para a caixa de
+  guardar, Magikarp lido por inteiro; nunca solta (Release) nem leva para outro lugar.
 - O rendimento é medido pela carteira: o primeiro comando de cada ligada é o
   `/carteira` (o servidor responde no chat "Moedas: 2.798.178,2"); o bot escreve "Você
   começou a executar com X na carteira" e confere de novo a cada 5 min.
@@ -43,10 +48,13 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   momento.") e depois manda todos para o spawn. Isso não é falha: o bot segue coletando
   os ovos, tenta o `/sts` de novo a cada 3 min e, de volta do spawn pelo `/home breed`,
   na hora.
-- O bot só mexe nas caixas "Box 1", "Box 2" e "Box 3" do PC (pega da 1; a 2 e a 3 quando
-  a anterior acaba). Com o jogo em português, as mesmas caixas se chamam "Pasta 1" a
-  "Pasta 3", e o painel do time, "Equipe": o bot conhece os dois idiomas. Sem achar uma delas em 53 passadas de caixa, desliga avisando que a
-  configuração das boxes está incorreta e pede para conferir se as 3 existem.
+- O bot só mexe nas caixas do PC escolhidas no painel (Configurações > Nomear boxes,
+  das 50 do servidor): as de pegar (de começo, Box 1 a 3; passa para a seguinte quando
+  uma acaba) e a de guardar (de começo, nenhuma; nunca é de pegar). O nome de cada uma
+  vai no painel, para quem renomeou as caixas; vazio, o de fábrica ("Box 7"; com o jogo
+  em português, "Pasta 7", e o painel do time, "Equipe": o bot conhece os dois
+  idiomas). Sem achar uma delas em 53 passadas de caixa, desliga avisando que a
+  configuração das boxes está incorreta.
 - A chave "VIP" do painel (começa ligada; o dono tem VIP) separa o que é de VIP e de
   jogador casual, para features futuras. Ligada, o PC abre primeiro pelo `/pc` (que no
   servidor é do VIP) e, só se ele não abrir, por um bloco de PC colado nas pastures, na
@@ -76,8 +84,9 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
     nele. A chave "VIP". "Só vender, sem coletar os ovos": não coleta, não anda, não usa
     o `/home breed`; vende e traz das Box 1 a 3 pelo `/pc` ou, sem VIP, pelo PC da
     frente (e o `/home pc`). "Vender também os Magikarps 100%". Homes: os nomes da de
-    frente para as pastures e da de frente para o PC. E "Salvar gravação", que guarda o
-    que houve nos últimos minutos. As Box 1 a 3 valem sempre.
+    frente para as pastures e da de frente para o PC. "Nomear boxes", que abre a janela
+    das 50 caixas: nome no jogo, pegar e guardar. E "Salvar gravação", que guarda o
+    que houve nos últimos minutos.
   - Registro: só o que o bot escreve.
 - `pythonw carsex.pyw --ligar` abre o painel já ligado (para religar sem clicar; o
   `--so-vendendo` das versões antigas é aceito e não faz nada). Com `--minimizado`, ele
@@ -90,7 +99,7 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   precisar de Python), confere-o escondido (`--verificar`: desenha o painel numa área de
   trabalho invisível, sem tirar o foco) e refaz `carsex.zip`: a pasta "carsex" com o
   `carsex.exe` e o `LEIA-ME.txt` (abrir, preparar o jogo, usar). O exe leva só o
-  código, `ascii.png`, `ascii_original.png`, `ref_*.png` e `bot.ico`: nada de vendas,
+  código, `ascii.png`, `ascii_original.png`, `ref_*.png`, `unifont_latin.txt` e `bot.ico`: nada de vendas,
   registro, depuração, gravação, amostras, testes, `CLAUDE.md` ou `FLUXO.md`. Refazer o
   zip quando o código ou o LEIA-ME mudarem. O exe guarda os dados na pasta dele e recusa
   abrir de dentro do zip.
@@ -122,8 +131,8 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   PC; o PC ao lado das pastures; fora delas, o `/home breed` depois de cada venda; só
   vendendo sem VIP, o PC da frente e o `/home pc`). `carteira.py`: o /carteira
   (manda e lê as moedas no chat). `vendedor.py`: venda no /sts e as contas (vendas.csv, sessoes.csv).
-  `regras.py`: o que pode ser vendido. `pc.py`: das Box 1 a 3 para o time (acha as caixas
-  pelo nome). `lugares.py`: onde ficam os dados (a pasta do bot ou do exe), os recursos
+  `regras.py`: o que pode ser vendido e por que um Magikarp fica. `pc.py`: das caixas de
+  pegar para o time e do time para a de guardar (acha as caixas pelo nome). `lugares.py`: onde ficam os dados (a pasta do bot ou do exe), os recursos
   (dentro do exe) e a versão (`VERSAO`). `gerar_exe.py`: o exe e o zip.
   `visao.py`: ninhos, ovos e menus na imagem. `leitor.py`: lê a dica do /sts e as mensagens
   do chat (em qualquer tamanho do texto do chat; também um valor depois de um rótulo,
@@ -142,32 +151,34 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   bot lê as colunas pela posição.
 - `preferencias.json`: o que se escolhe no painel e fica para a próxima vez (as
   Configurações e o tema). Sem ele: 1 min, VIP ligado, opções desmarcadas, homes
-  "breed" e "pc", tema claro.
+  "breed" e "pc", pega das Box 1 a 3 sem caixa de guardar, tema claro.
 - `registro.txt`: tudo o que o painel mostrou (passou de 1 MB, vira `registro_antigo.txt`).
 - `gravacao/`: a caixa-preta. `eventos.txt` (cada tecla, clique, imagem e o que foi
   reconhecido, com milésimos), `fotos/` (uma por minuto, 3 h) e `paradas/` (uma pasta por
   parada: resumo, eventos de 30 min, imagens dos últimos minutos uma a uma). Quando o
   dono disser que o bot parou, começar pela pasta mais nova de `paradas/`.
 - `depuracao/`: imagens de quando algo não foi reconhecido.
-- `ref_*.png`: textos do /pc usados como referência (o título das caixas: `ref_box1` a
-  `ref_box3`), tirados do jogo em inglês; `ref_*_pt.png`: os mesmos em português,
+- `unifont_latin.txt`: as letras latinas da fonte do PC (a Unifont, dos arquivos do
+  Minecraft): o bot desenha com elas o nome de cada caixa para achá-la pelo título.
+- `ref_*.png`: textos do /pc usados como referência (`ref_box1` a `ref_box3`, os títulos
+  das caixas, só nos testes), tirados do jogo em inglês; `ref_*_pt.png`: os mesmos em português,
   desenhados com a fonte do PC (veja "O PC em português" no `FLUXO.md`). `amostra_*.png` e `testes\amostras`: imagens do jogo para testar a visão.
   `bot.ico`: o ícone do ovo.
 
 ## Testes
 Na pasta do bot:
 - `python testes\teste_vendedor.py`: casos raros da venda (inclusive o `/sts` desativado
-  pelo servidor, com a imagem de verdade), a opção de vender os 100% e o `sessoes.csv`
-  antigo e novo, com um jogo de mentira.
+  pelo servidor, com a imagem de verdade), o HA, quais ficam no time, a opção de vender
+  os 100% e o `sessoes.csv` antigo e novo, com um jogo de mentira.
 - `python testes\teste_painel.py`: o painel com o bot de verdade e um jogo de mentira (abre
   a janela por uns 20 s; com `--escondido`, roda sem mostrar a janela, para não tirar o
   foco de quem está usando o PC), inclusive o `/carteira` como primeiro comando (com a
   resposta de verdade), a contagem da próxima venda e o `/sts` desativado, o tempo
   para voltar a agir, "só vender", "vender os 100%" e a chave VIP trocados com o bot
-  ligado, o aviso do "só vender" sem VIP (confirmado e cancelado), os nomes das homes e o
-  tema escuro.
+  ligado, o aviso do "só vender" sem VIP (confirmado e cancelado), os nomes das homes, "Nomear boxes" (o
+  que a janela recusa e o que vale no bot ligado) e o tema escuro.
 - `python testes\teste_telas.py`: outras telas e escalas de interface, com imagens do jogo
-  redesenhadas, e a mensagem do `/sts` desativado no chat, desenhada como o jogo desenha
+  redesenhadas (também a caixa pelo título e os espaços vazios do PC), a dica com o HA, e a mensagem do `/sts` desativado no chat, desenhada como o jogo desenha
   (em cada tela e tamanho do texto do chat), nas duas fontes; as mensagens laranja do
   servidor no chat cheio (não são ninhos); imagens de uma outra máquina de verdade
   (`outra_maquina_*.png`), do spawn (`spawn_*.png`: nenhuma fileira) e das pastures na
@@ -180,8 +191,10 @@ Na pasta do bot:
   spammar, e o servidor que demora a teleportar depois de reiniciar), o ninho vazio de
   perto, a caixa-preta e o laço (o `/carteira` primeiro, o "só vender" e a olhada a
   cada 5 s), com um jogo de mentira.
-- `python testes\teste_pc.py`: a busca das Box 1 a 3 (fora de ordem, faltando, 53
-  passadas, o PC aberto na última caixa), o reabastecer (e a espera do slot vendido
+- `python testes\teste_pc.py`: a busca das caixas (fora de ordem, faltando, 53
+  passadas, o PC aberto na última caixa, a Box 48 dando a volta, caixas com nome e o
+  título "Magikarp 100" de um print do jogo), guardar os que ficam (a caixa cheia, o
+  Magikarp que não vai), o time cheio dos que ficam, o reabastecer (e a espera do slot vendido
   aparecer vazio), o `/pc` e o PC ao lado das pastures (e o "só vender", que não anda;
   e sem VIP: o PC da frente e o `/home pc`, sem encher o chat), o PC em português
   (`pc_*_pt.png`), os nomes das homes, o ninho da mira (também de perto, agachado, em imagens de verdade:

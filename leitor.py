@@ -21,6 +21,7 @@ AMARELO_OURO = (255, 170, 0)
 AMARELO = (255, 255, 85)
 BRANCO = (255, 255, 255)
 VERMELHO = (255, 85, 85)
+VERDE_ESCURO = (0, 170, 0)  # a linha "HA: Não" (habilidade oculta)
 
 # as fontes que o bot conhece, pelo nome do arquivo
 FONTES = {nome: Image.open(lugares.RECURSOS / nome).convert("RGBA")
@@ -269,7 +270,7 @@ def ler_dica(imagem, escala=ESCALA):
     dados = {
         "vazio": any(_achar(vermelho, "Slot vazio", False, escala, f) for f in FONTES),
         "magikarp": fonte is not None,
-        "shiny": None, "ivs": None, "preco": None,
+        "shiny": None, "ha": None, "ivs": None, "preco": None,
     }
     if not dados["magikarp"]:
         return dados
@@ -279,6 +280,13 @@ def ler_dica(imagem, escala=ESCALA):
         dados["shiny"] = False
     elif _achar(amarelo, "Shiny: S", True, escala, fonte):
         dados["shiny"] = True
+
+    # HA: a habilidade oculta ("HA: Não" ou "HA: Sim"), em verde escuro
+    verde = mascara(imagem, VERDE_ESCURO)
+    if _achar(verde, "HA: N", True, escala, fonte):
+        dados["ha"] = False
+    elif _achar(verde, "HA: S", True, escala, fonte):
+        dados["ha"] = True
 
     ivs = _ler_apos(ouro, "IVs: ", 0, "0123456789%", escala, fonte)
     if ivs and ivs.endswith("%") and ivs[:-1].isdigit() and int(ivs[:-1]) <= 100:

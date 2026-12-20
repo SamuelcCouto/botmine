@@ -7,7 +7,6 @@ segundo plano.
 
 import bisect
 import csv
-import ctypes
 import threading
 import time
 
@@ -15,7 +14,7 @@ import fundo
 import lugares
 import tela
 from leitor import ler_dica, no_chat
-from regras import pode_vender
+from regras import motivo_para_ficar, pode_vender
 
 ARQUIVO_VENDAS = lugares.DADOS / "vendas.csv"
 # uma linha por vez que o bot ficou ligado vendendo: o painel mostra a anterior
@@ -308,6 +307,9 @@ class Vendedor:
         self.vendeu = False     # a última ida ao /sts vendeu
         self.tem_vaga = False   # o time ficou com slot vazio
         self.bloqueado = False  # o time só tem Pokémon que o bot não vende
+        # os slots com Magikarps que ficam (100%, shiny ou HA), na última ida ao /sts:
+        # {slot: motivo}. Com o time cheio deles, o bot os guarda na box de guardar
+        self.ficam = {}
         self.vender_100 = False  # vende também os Magikarps 100% (o painel muda)
         # o último V ou a última recusa do /sts; vale também depois de reiniciar o bot
         self.ultima_venda = _ultima_venda_registrada()
@@ -354,6 +356,7 @@ class Vendedor:
             return fundo.MENU_PRESO
         self.vendeu = self.tem_vaga = False
         self.vagas = []  # os slots que esta ida ao /sts viu vazios ou vendeu
+        self.ficam = {}
         self.proxima = time.time() + ESPERA_SEM_CANDIDATO
 
         fundo.tecla("t")
@@ -426,9 +429,13 @@ class Vendedor:
                 presos += 1
                 continue
             ivs, preco, shiny = dica["ivs"], dica["preco"], dica["shiny"]
+            ha = dica.get("ha")
             if preco is None or not pode_vender(slot, "Magikarp", ivs, shiny,
-                                                self.vender_100):
-                print(f"  slot {slot}: guardado (ivs={ivs}, shiny={shiny})")
+                                                self.vender_100, ha):
+                motivo = motivo_para_ficar(ivs, shiny, ha, self.vender_100)
+                if motivo and preco is not None:
+                    self.ficam[slot] = motivo
+                print(f"  slot {slot}: fica no time (ivs={ivs}, shiny={shiny}, HA={ha})")
                 presos += 1
                 continue
             if not self.real:
@@ -437,14 +444,14 @@ class Vendedor:
                 return None
             return self._vender(slot, x, y, dica)
         if presos == 5:
-            # sem vaga, o /pc não traz outro: só você pode tirar algum do time
+            # sem vaga, o PC não traz outro: o bot guarda os que ficam na box de guardar
+            # (se houver uma) ou você tira algum do time
             self.bloqueado = True
             self.proxima = time.time() + ESPERA_VENDA
             if not estava_bloqueado:
-                print("  AVISO: o time só tem Pokémon que eu não vendo ("
-                      + ("shiny" if self.vender_100 else "100%, shiny") + " ou não")
-                print("  reconhecido). Tire algum do time; enquanto isso, sigo coletando os ovos.")
-                ctypes.windll.kernel32.Beep(800, 600)
+                print("  o time só tem Pokémon que eu não vendo ("
+                      + ("shiny, HA" if self.vender_100 else "100%, shiny, HA")
+                      + " ou não reconhecido)")
             return None
         print("  nenhum Magikarp para vender")
         return None

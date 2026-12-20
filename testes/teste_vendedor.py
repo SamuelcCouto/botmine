@@ -56,25 +56,44 @@ vendedor.tela_sts = lambda imagem: True
 ABRIR = 0.6 + 0.3 + 2  # T, /sts, Enter
 
 
-def magikarp(ivs, shiny=False):
-    return {"vazio": False, "magikarp": True, "ivs": ivs, "preco": 10017, "shiny": shiny}
+def magikarp(ivs, shiny=False, ha=False):
+    return {"vazio": False, "magikarp": True, "ivs": ivs, "preco": 10017, "shiny": shiny,
+            "ha": ha}
 
 
-INFO = {"vazio": False, "magikarp": False, "ivs": None, "preco": None, "shiny": None}
-VAZIO = {"vazio": True, "magikarp": False, "ivs": None, "preco": None, "shiny": None}
+INFO = {"vazio": False, "magikarp": False, "ivs": None, "preco": None, "shiny": None,
+        "ha": None}
+VAZIO = {"vazio": True, "magikarp": False, "ivs": None, "preco": None, "shiny": None,
+         "ha": None}
 
-# 1) time só com guardados: avisa uma vez, com bipe, e confere de novo em 2:05
+# 1) time só com os que ficam: não clica, anota quais ficam e por quê (o coletor os
+# guarda na caixa de guardar), e confere de novo em 2:05
 time_cheio = {815: magikarp(100), 886: magikarp(90, True), 1031: magikarp(100),
-              1102: INFO, 1174: magikarp(100)}
+              1102: INFO, 1174: magikarp(90, ha=True)}
 vendedor.dica_em = lambda x, y: time_cheio[x]
 v = vendedor.Vendedor(True)
-assert v.tentar() is None and v.bloqueado and len(bipes) == 1
+assert v.tentar() is None and v.bloqueado
+assert v.ficam == {2: "100%", 3: "shiny", 4: "100%", 6: "HA"}, v.ficam  # o 5: não lido
 assert abs(v.proxima - (relogio[0] - 0.8 + vendedor.ESPERA_VENDA)) < 1e-6  # 0.8 s do ESC
-assert v.tentar() is None and len(bipes) == 1, "avisou de novo"
 assert not cliques, "clicou em alguém"
 time_cheio[1174] = VAZIO
 assert v.tentar() is None and not v.bloqueado and v.tem_vaga
-print("ok 1: time cheio de guardados avisa uma vez, não clica, e libera quando abre vaga")
+assert v.ficam == {2: "100%", 3: "shiny", 4: "100%"}, v.ficam
+print("ok 1: time cheio dos que ficam (100%, shiny, HA) não clica, anota quais ficam e "
+      "libera quando abre vaga")
+
+# 1b) HA nunca é vendido, nem com a opção dos 100%; HA não lido também não
+for dica, vende in ((magikarp(90, ha=True), False), (magikarp(90, ha=None), False),
+                    (magikarp(90), True)):
+    time_cheio = {x: dica for x in (815, 886, 1031, 1102, 1174)}
+    vendedor.dica_em = lambda x, y: time_cheio[x]
+    v = vendedor.Vendedor(False)
+    v.vender_100 = True
+    assert v.tentar() is None and v.bloqueado == (not vende), (dica, v.bloqueado)
+    assert v.ficam == ({} if vende or dica["ha"] is None else
+                       {s: "HA" for s in range(2, 7)}), v.ficam
+print("ok 1b: HA fica no time (também com a opção dos 100%); HA não lido não é vendido "
+      "nem guardado")
 
 # 2) a confirmação não abre: recusa conta 2:05 a partir do clique; para na 3ª seguida
 vendedor.dica_em = lambda x, y: INFO if (x, y) == vendedor.ESCOLHIDO else magikarp(90)
@@ -250,6 +269,13 @@ print("ok 9: avisa ao ligar se o chat está escondido, transparente ou pequeno d
 
 # 10) a opção de vender também os 100%: shiny e o slot 1 continuam fora
 from regras import pode_vender  # noqa: E402
+assert not pode_vender(2, "Magikarp", 90, False, ha=True)  # HA
+assert not pode_vender(2, "Magikarp", 90, False, ha=None)  # HA não lido
+from regras import motivo_para_ficar  # noqa: E402
+assert motivo_para_ficar(100, False, False) == "100%"
+assert motivo_para_ficar(100, False, False, vender_100=True) is None
+assert motivo_para_ficar(90, True, True) == "shiny" and motivo_para_ficar(90, False, True) == "HA"
+assert motivo_para_ficar(90, False, None) is None and motivo_para_ficar(None, True, False) is None
 assert not pode_vender(2, "Magikarp", 100, False)
 assert pode_vender(2, "Magikarp", 100, False, vender_100=True)
 assert pode_vender(2, "Magikarp", 99, False) and pode_vender(2, "Magikarp", 99, False, True)

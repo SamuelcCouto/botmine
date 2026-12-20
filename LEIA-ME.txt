@@ -3,11 +3,11 @@
 
 Bot para o servidor Planeta Cobblemon (Minecraft 1.21.1). Ele coleta os ovos de 4
 pastures lado a lado, vende Magikarps no /sts a cada 2:05 (os 2 minutos do servidor
-mais 5 segundos de folga) e, depois de cada venda, traz Magikarps das Box 1, 2 e 3 do
-PC para o time.
+mais 5 segundos de folga) e, depois de cada venda, traz Magikarps das caixas do PC que
+você escolher (de começo, a Box 1, 2 e 3) para o time.
 
-O que ele NUNCA vende: o Pokémon do slot 1 do time, shiny e qualquer Pokémon cuja dica
-ele não consiga ler. Magikarp com IVs 100% ele só vende se você marcar essa opção no
+O que ele NUNCA vende: o Pokémon do slot 1 do time, shiny, HA (habilidade oculta) e
+qualquer Pokémon cuja dica ele não consiga ler. Magikarp com IVs 100% ele só vende se você marcar essa opção no
 painel. Na dúvida, não vende. Venda não tem volta: arrume o time como explicado abaixo
 antes de ligar.
 
@@ -69,13 +69,19 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
 - Time: no slot 1, um Pokémon que fica (no time do dono do bot, um Litwick, que faz os
   ovos chocarem 2x mais rápido). Nos slots 2 a 6, os Magikarps para vender.
 
-- AS CAIXAS DO PC: o bot só pega Magikarps das caixas chamadas "Box 1", "Box 2" e
-  "Box 3", com esses nomes (são os nomes que vêm no jogo; se você renomeou alguma,
-  volte para o nome de antes). Ele pega da Box 1 e passa para a 2 e a 3 quando a
-  anterior acaba. Shiny fica sempre na caixa, e as outras caixas o bot nunca mexe.
+- AS CAIXAS DO PC: nas Configurações, em "Nomear boxes", você escolhe de quais caixas o
+  bot pega os Magikarps para vender (de começo, a Box 1, 2 e 3) e em qual ele guarda os
+  que ficam (de começo, nenhuma). Se você renomeou uma caixa no jogo, escreva ali o
+  nome dela, igual ao do jogo; sem nome, vale o de fábrica ("Box 7", ou "Pasta 7" com o
+  jogo em português). Ele pega da primeira marcada e passa para a seguinte quando ela
+  acaba. Shiny fica sempre na caixa, e nas caixas que você não marcou o bot nunca mexe.
   Ao abrir o PC, ele lê o nome da caixa e passa pelas setas até achar a que quer. Se
-  não achar as 3 em até 53 passadas, ele desliga e avisa que a configuração das boxes
-  está incorreta: confira se as caixas "Box 1", "Box 2" e "Box 3" existem.
+  não achar uma em até 53 passadas, ele desliga e avisa que a configuração das boxes
+  está incorreta.
+- OS QUE FICAM: Magikarp 100% (sem a opção de vender os 100%), shiny e HA ficam no time.
+  Quando o time enche deles, o bot os leva para a caixa de guardar e traz outros para
+  vender. Sem caixa de guardar, ou com ela cheia, ele avisa com um bipe e segue
+  coletando os ovos: tire algum do time à mão.
 
 - O PC: com a chave VIP ligada nas Configurações (como começa), o bot abre o PC com
   o comando /pc, que no servidor é do VIP. Sem VIP, desligue a chave e coloque um
@@ -128,8 +134,8 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
 - As outras Configurações:
     VIP: ligada (como começa), o PC abre pelo /pc; desligada, pelo PC ao lado das
       pastures (veja "O PC", no item 2).
-    Só vender, sem coletar os ovos: o bot só vende no /sts e traz Magikarps das Box 1
-      a 3: não anda e não usa o /home breed. Com VIP, pelo /pc, onde o personagem
+    Só vender, sem coletar os ovos: o bot só vende no /sts e traz Magikarps das caixas
+      que você marcou: não anda e não usa o /home breed. Com VIP, pelo /pc, onde o personagem
       estiver. Sem VIP, deixe o personagem parado de frente para um PC, olhando para
       ele (o painel avisa ao marcar): o bot abre esse PC. Marque ali a home "pc"
       (/sethome pc): se o servidor mandar todo mundo para o spawn, o bot usa o /home pc
@@ -137,8 +143,11 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
     Homes: os nomes da home de frente para as pastures (breed) e da home de frente
       para o PC (pc). Se as suas tiverem outro nome (por exemplo, /home fazenda),
       escreva-o aqui.
-    Vender também os Magikarps 100%: desmarcada (como começa), os 100% ficam no time e
-      tirá-los é com você, à mão. Shiny e o slot 1 nunca são vendidos.
+    Nomear boxes: de quais caixas do PC o bot pega os Magikarps, em qual guarda os
+      que ficam e o nome de cada uma no seu jogo (veja "AS CAIXAS DO PC", no item 2).
+    Vender também os Magikarps 100%: desmarcada (como começa), os 100% ficam no time
+      (e vão para a caixa de guardar, se houver uma). Shiny, HA e o slot 1 nunca são
+      vendidos.
 - Se você mexer o mouse dentro do jogo, a câmera gira: deixe o personagem de frente
   para as pastures de novo antes de sair.
 - Com o jogo atrás de outra janela, passar o mouse por cima dele leva junto o cursor
@@ -199,9 +208,11 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
 - "o jogo pausa quando você usa outra janela": aperte F3+P no jogo.
 - "o jogo volta sozinho para o menu de pausa": o F3+P ligou a pausa. Aperte F3+P no
   jogo uma vez, até aparecer "Pause on lost focus: disabled".
-- "a configuração das boxes está incorreta": o bot não achou a caixa "Box 1", "Box 2"
-  ou "Box 3" no PC (em português, "Pasta 1", "Pasta 2" ou "Pasta 3"). Confira se as 3
-  existem, com esses nomes, e ligue de novo.
+- "a configuração das boxes está incorreta": o bot não achou no PC uma das caixas
+  escolhidas em "Nomear boxes". Confira se ela existe e se o nome escrito ali é igual
+  ao do jogo (sem nome: "Box 1", ou "Pasta 1" com o jogo em português), e ligue de novo.
+- "o time só tem Pokémon que eu não vendo": escolha uma caixa para guardar os que ficam
+  em "Nomear boxes" ou tire algum do time.
 - "o PC da sua frente não abriu" (só vendendo, sem VIP): deixe o personagem parado de
   frente para o PC, olhando para ele, e marque ali a home: /sethome pc.
 - "o /pc não abriu" e "o PC ... das pastures não abriu": sem VIP, desligue a chave

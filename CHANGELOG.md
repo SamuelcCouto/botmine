@@ -5,7 +5,8 @@ v3, ficam nas [releases do GitHub](https://github.com/SamuelcCouto/botmine/relea
 
 ## v5 (19/12/2026)
 
-O PC com o jogo em português, o "só vender" sem VIP e as homes com o seu nome.
+O PC com o jogo em português, o HA, as caixas com o seu nome, o "só vender" sem VIP e
+as homes com o seu nome.
 
 - **Jogo em português:** o PC abria e o bot não o reconhecia, fechava e dizia que o PC
   não abriu. Em português o PC escreve "Equipe" no lugar de "Party", "Pasta 1" no lugar
@@ -15,6 +16,13 @@ O PC com o jogo em português, o "só vender" sem VIP e as homes com o seu nome.
   PC e traz os Magikarps. Ao marcar "Só vender" sem VIP, o painel avisa disso. Se o
   servidor mandar todo mundo para o spawn, o bot usa o `/home pc` (uma home marcada de
   frente para o PC) para voltar.
+- **HA:** Magikarp com habilidade oculta (a linha "HA" da dica do /sts) não é vendido,
+  como o shiny.
+- **Nomear boxes:** nas Configurações, escolha de quais das 50 caixas do PC o bot pega
+  os Magikarps (de começo, Box 1 a 3) e o nome de cada uma no seu jogo, para quem
+  renomeou as caixas.
+- **Caixa de guardar:** quando o time enche de Magikarps que ficam (100%, shiny, HA), o
+  bot os leva para a caixa de guardar escolhida em "Nomear boxes" e traz outros.
 - **Homes:** nas Configurações, os nomes da home de frente para as pastures (`breed`) e
   da de frente para o PC (`pc`). Quem marcou `/home fazenda`, por exemplo, escreve
   `fazenda` ali.
