@@ -56,6 +56,7 @@ janela e ficar fora do jogo pelo tempo escolhido no painel (na hora, 10 s, 15 s,
 
 import collections
 import ctypes
+import math
 import sys
 import threading
 import time
@@ -104,6 +105,15 @@ GUARDAR_DE_NOVO = 10 * 60
 PAUSA_SUA = 1.5
 SEM_MAGIKARP_JOGANDO = 5 * 60  # sem Magikarp para vender: confere de novo depois disto
 FALHAS_JOGANDO = 3  # o /sts que não abre seguidas vezes com você jogando: espera 3 min
+AVISO_ANTES = 5  # o aviso na tela aparece estes segundos antes do /sts, com você jogando
+# só vendendo: avisa (notificação do Windows) quando os Magikarps das caixas dão para menos
+# que isto de vendas
+ACABANDO = 30 * 60
+PAUSA = 15 * 60  # o botão Pausar (e Ctrl+Alt+P): o bot fica parado este tempo
+ATALHO_PAUSA = "Ctrl+Alt+P"
+SOLTE = f"Solte as teclas por um instante · {ATALHO_PAUSA} pausa o bot"
+PARE = (f"Fique 1,5 s sem tecla nem clique, fora de menus e do chat · {ATALHO_PAUSA} "
+        "pausa o bot")
 SEM_OVO_SUSPEITO = 20 * 60   # sem ovo por 20 min (o normal é 2 a 5): talvez não sejam elas
 # vendo ovo, mas sem pegar nenhum por 20 min: talvez a câmera tenha virado e o bot
 # confunda outra coisa com os ninhos. O /home breed põe o personagem no lugar marcado
@@ -184,7 +194,7 @@ fundo.menu_do_bot = lambda imagem: bool(vendedor.tela_sts(imagem) or pc.aberto(i
 class Bot:
     def __init__(self, vender_de_verdade=False, parar=None, respiro=RESPIRO,
                  vender_100=False, so_vender=False, vip=True, home_pastures=HOME_PASTURES,
-                 home_pc=HOME_PC, caixas=None, vender_jogando=False):
+                 home_pc=HOME_PC, caixas=None, vender_jogando=False, notificar=None):
         self.parar = parar or threading.Event()  # o botão Desligar do painel
         # segundos sem você no Minecraft (e depois de ligar) até o bot mexer nele; o
         # painel muda
@@ -199,12 +209,20 @@ class Bot:
         # as caixas do PC: os nomes, de quais pega os Magikarps e em qual guarda os que
         # ficam (o painel muda)
         self.caixas = caixas or pc.Caixas()
+        # uma notificação do Windows (título, texto), que o painel mostra saindo do ícone
+        # perto do relógio; no lugar dos bipes, que o dono pediu para tirar (v5.3)
+        self.notificar = notificar or (lambda titulo, texto: None)
+        self.avisou_acabando = False  # já avisou que os Magikarps das caixas estão acabando
         # o /sts enquanto você joga (o painel muda): vende com você no jogo
         self.vender_jogando = vender_jogando
         self.com_voce = False  # agora mesmo, agindo com você no jogo
         self.proxima_com_voce = 0.0  # sem Magikarp ou com o /sts falhando: a próxima
         self.falhas_com_voce = 0  # vezes seguidas em que o /sts não abriu com você jogando
         self.aguardando_magikarps = False  # já avisou que acabaram os Magikarps
+        self.sem_dica = 0  # idas seguidas ao /sts, com você jogando, sem reconhecer ninguém
+        # o aviso na tela com você jogando: (título, detalhe), ou None; o painel mostra
+        self.aviso = None
+        self.pausado_ate = 0.0  # o botão Pausar: até quando o bot fica parado
         self.guardar_depois = 0.0  # a caixa de guardar falhou: tenta de novo a partir daqui
         self.avisou_time_cheio = False  # já avisou que o time só tem os que ficam
         self.ultima_ida_ao_pc = 0.0  # o último /home pc (só vender, sem VIP)
@@ -679,13 +697,39 @@ class Bot:
                 # não havia o que vender: tenta assim que os 2:05 da última venda passarem
                 self.vendedor.proxima = max(self.vendedor.liberada() - ANTECEDENCIA,
                                             time.time())
+            self.conferir_estoque()
         self.avisar_proxima_venda()
         return trazidos
+
+    def conferir_estoque(self):
+        """Só vendendo: avisa uma vez (notificação do Windows) quando os Magikarps das
+        caixas de pegar dão para menos de ACABANDO de vendas, e quando acabam. Coletando os
+        ovos, não precisa: os ovos chocam Magikarps novos (pedido do dono, v5.3)."""
+        if not self.so_vender:
+            return
+        ativas = self.caixas.ativas
+        if any(caixa not in pc.estoque for caixa in ativas):
+            return  # uma caixa que o bot ainda não contou
+        total = sum(pc.estoque[caixa] for caixa in ativas)
+        if total * vendedor.ESPERA_VENDA >= ACABANDO:
+            self.avisou_acabando = False  # as caixas foram enchidas de novo
+            return
+        if self.avisou_acabando:
+            return
+        self.avisou_acabando = True
+        if total:
+            fim = time.strftime("%H:%M", time.localtime(time.time() + total * vendedor.ESPERA_VENDA))
+            texto = (f"Restam uns {total} nas caixas ({self.caixas.descricao()}): dão para "
+                     f"vender até umas {fim}.")
+        else:
+            texto = f"Acabaram os Magikarps das caixas {self.caixas.descricao()}."
+        print(f"  AVISO: os Magikarps estão acabando. {texto}")
+        self.notificar("Os Magikarps estão acabando", texto)
 
     def time_cheio(self):
         """O time só tem Pokémon que o bot não vende: leva os Magikarps que ficam (100%,
         shiny, HA) para a caixa de guardar e traz outros. Sem caixa de guardar (ou com
-        ela cheia), avisa você uma vez, com um bipe, e segue coletando os ovos."""
+        ela cheia), avisa você uma vez, com uma notificação, e segue coletando os ovos."""
         ficam = self.vendedor.ficam
         if self.caixas.guardar and ficam:
             if time.time() < self.guardar_depois:
@@ -705,7 +749,9 @@ class Bot:
             print(f"  AVISO: não consegui trocar os Magikarps que ficam (a {caixa} está "
                   f"cheia? as caixas {self.caixas.descricao()} sem Magikarp?). Tento de novo "
                   f"em {GUARDAR_DE_NOVO // 60} min; enquanto isso, sigo coletando os ovos.")
-            ctypes.windll.kernel32.Beep(800, 600)
+            self.notificar("O time está cheio dos que ficam",
+                           f"Não consegui levá-los para a {caixa} (cheia?). Tire algum do "
+                           "time.")
             return
         if self.avisou_time_cheio:
             return
@@ -715,7 +761,9 @@ class Bot:
                  "Escolha uma caixa para guardar os que ficam (Configurações > Nomear "
                  "boxes) ou tire algum do time")
               + "; enquanto isso, sigo coletando os ovos.")
-        ctypes.windll.kernel32.Beep(800, 600)
+        self.notificar("O time só tem Pokémon que não vendo",
+                       "Tire algum do time" if self.caixas.guardar else
+                       "Escolha uma caixa de guardar em Nomear boxes, ou tire algum do time.")
 
     def abrir_pc(self):
         """Abre o PC. Com VIP: pelo /pc e, se ele não abrir, pelo PC ao lado das
@@ -861,6 +909,9 @@ class Bot:
     def atender(self, acao):
         """Uma ação pedida no modo desenvolvedor do painel, na hora, sem esperar os
         tempos do bot. Devolve o motivo se o bot precisar parar."""
+        if acao == "testar":  # o botão "Testar configuração" (não é do modo desenvolvedor)
+            self.testar_configuracao()
+            return None
         print(f"{hora()} modo desenvolvedor: {acao}")
         motivo = None
         if acao == "vender":
@@ -956,8 +1007,13 @@ class Bot:
         motivo se o bot precisar parar."""
         v = self.vendedor
         agora = time.time()
-        if agora < max(self.proxima_com_voce, v.proxima, v.liberada()):
+        alvo = max(self.proxima_com_voce, v.proxima, v.liberada())
+        if agora < alvo:
+            # o aviso na tela, uns segundos antes: dá tempo de você soltar as teclas
+            falta = alvo - agora
+            self.aviso = (f"/sts em {math.ceil(falta)} s", SOLTE) if falta <= AVISO_ANTES else None
             return None
+        self.aviso = ("Hora do /sts", PARE)
         if fundo.parado_ha() < PAUSA_SUA:
             return None
         with fundo.mesmo_com_voce():
@@ -966,6 +1022,10 @@ class Bot:
                     or visao.qual_tela(imagem) or fundo.parado_ha() < PAUSA_SUA):
                 return None  # um menu, o chat, a pausa ou você mexendo: espera
             self.com_voce = True
+            # o aviso some antes de o /sts abrir: uma janela que se mexe por cima do jogo
+            # em foco faz o Windows devolver ao jogo a posição do seu mouse, e a dica do
+            # Pokémon sumiria (foi o que aconteceu no primeiro teste, em 20/12/2026)
+            self.aviso = None
             try:
                 return self._vender_com_voce()
             except (fundo.Indisponivel, fundo.Desligado):
@@ -973,6 +1033,7 @@ class Bot:
                 raise
             finally:
                 self.com_voce = False
+                self.aviso = None
 
     def _vender_com_voce(self):
         v = self.vendedor
@@ -1001,7 +1062,16 @@ class Bot:
             self.time_cheio()
         if v.vendeu or trazidos:
             self.aguardando_magikarps = False
+            self.sem_dica = 0
             return None
+        if v.nao_lidos == 5 and self.sem_dica < 1:
+            # nenhuma dica reconhecida: pode ser a dica que não apareceu (você mexeu o
+            # mouse?), e não o time sem Magikarp. Tenta mais uma vez daqui a pouco
+            self.sem_dica += 1
+            self.proxima_com_voce = time.time() + 20
+            print("  não reconheci nenhum Pokémon do time: tento de novo em 20 s")
+            return None
+        self.sem_dica = 0
         # nada para vender no time (e nada trazido do PC): aguarda novos Magikarps
         self.proxima_com_voce = time.time() + SEM_MAGIKARP_JOGANDO
         if not self.aguardando_magikarps:
@@ -1022,6 +1092,146 @@ class Bot:
                     fundo.tecla("esc")
         except (fundo.Indisponivel, fundo.Parada, OSError):
             pass
+
+    # ----- o botão Pausar (e Ctrl+Alt+P): o bot fica parado um tempo -----
+
+    def pausar(self, segundos=PAUSA):
+        self.pausado_ate = time.time() + segundos
+        self.aviso = None
+        print(f"{hora()} pausado por você até "
+              f"{time.strftime('%H:%M', time.localtime(self.pausado_ate))}")
+
+    def retomar(self):
+        if self.pausado():
+            self.pausado_ate = 0.0
+            print(f"{hora()} pausa encerrada por você")
+
+    def pausado(self):
+        return time.time() < self.pausado_ate
+
+    def motivo_da_pausa(self):
+        """Por que esperar, se você pausou o bot (o teste da configuração passa)."""
+        if not self.pausado() or self.pedidos:
+            return None
+        return f"pausado por você até {time.strftime('%H:%M', time.localtime(self.pausado_ate))}"
+
+    # ----- o botão "Testar configuração" -----
+
+    def testar_configuracao(self):
+        """Confere de uma vez o que o bot precisa, e escreve no Registro um item por
+        linha (✔ certo, ! aviso, ✘ a corrigir): o jogo aberto, F3+P, a tela, o chat, as
+        pastures, o /sts e o PC com as caixas de "Nomear boxes" (contando os Magikarps).
+        Não vende, não traz nem guarda nada, e não usa o /home (tiraria o personagem do
+        lugar). Devolve quantos itens estão a corrigir."""
+        erros = 0
+
+        def item(certo, texto, aviso=False):
+            nonlocal erros
+            erros += not certo and not aviso
+            print(f"  {'✔' if certo else '!' if aviso else '✘'} {texto}")
+            return certo
+
+        print(f"{hora()} testando a configuração")
+        try:
+            if not item(fundo._janela() is not None, "o Minecraft está aberto"):
+                return self._fim_do_teste(erros)
+            item(True, f"jogo: {fundo.descricao_do_jogo()}")
+            espera = fundo.motivo_para_esperar()
+            if espera and espera != fundo.EM_USO:
+                item(False, espera)
+                return self._fim_do_teste(erros)
+            item(not fundo.pausa_ao_perder_foco(),
+                 "F3+P apertado (a pausa ao perder o foco desligada)")
+            largura, altura = fundo.tamanho()
+            t = tela.medidas(largura, altura)
+            problema = t.problema()
+            item(problema is None, problema or f"tela {largura}x{altura}, interface {t.escala}")
+            aviso = vendedor.aviso_do_chat(t.escala)
+            item(aviso is None, aviso or "o chat dá para ler", aviso=True)
+            if tela.arquivo_opcoes() is None:
+                item(False, "não achei o options.txt do jogo: conto com interface automática, "
+                     "FOV 110 e F3+P", aviso=True)
+            if problema or fundo.pausa_ao_perder_foco():
+                return self._fim_do_teste(erros)
+            if fundo.motivo_para_esperar() == fundo.EM_USO:
+                item(False, "você está no Minecraft: clique em outra janela para eu conferir "
+                     "as pastures, o /sts e o PC", aviso=True)
+                return self._fim_do_teste(erros)
+            if not fundo.limpar_tela():
+                item(False, "um menu do jogo não fecha")
+                return self._fim_do_teste(erros)
+            if not self.so_vender:
+                _, ninhos = self.olhar_pastures()
+                item(len(ninhos) == 4, "vejo as 4 pastures" if len(ninhos) == 4 else
+                     f"não vejo as 4 pastures (vejo {len(ninhos)}): deixe o personagem de "
+                     f"frente para elas, ou use o /home {self.home_pastures}")
+            self._testar_sts(item)
+            self._testar_pc(item)
+            item(False, f"as homes (/home {self.home_pastures} e /home {self.home_pc}) não "
+                 "confiro: o /home tiraria o personagem do lugar", aviso=True)
+        except fundo.Parada as erro:
+            item(False, str(erro))
+        except fundo.Indisponivel as erro:
+            item(False, f"parei no meio: {erro}", aviso=True)
+        return self._fim_do_teste(erros)
+
+    def _fim_do_teste(self, erros):
+        print("  " + ("tudo certo para ligar" if not erros else
+                      f"{erros} item(ns) a corrigir (os marcados com ✘)"))
+        return erros
+
+    def _testar_sts(self, item):
+        """Abre o /sts e fecha, sem clicar em nada."""
+        fundo.tecla("t")
+        time.sleep(0.6)
+        fundo.escrever("/sts")
+        time.sleep(0.3)
+        fundo.tecla("enter")
+        time.sleep(2)
+        imagem = fundo.ver()
+        if vendedor.tela_sts(imagem):
+            item(True, "o /sts abre")
+            fundo.tecla("esc")
+            time.sleep(0.8)
+        elif vendedor.sts_desativado(imagem):
+            item(False, "o /sts está desativado agora pelo servidor (antes de reiniciar)",
+                 aviso=True)
+        else:
+            item(False, "o /sts não abriu")
+            if visao.chat_aberto(imagem):
+                fundo.tecla("esc")
+                time.sleep(0.6)
+        if not fundo.limpar_tela():
+            raise fundo.Parada(fundo.MENU_PRESO)
+
+    def _testar_pc(self, item):
+        """Abre o PC como o bot abre (o /pc, o PC ao lado das pastures ou o da frente) e
+        passa por todas as caixas de "Nomear boxes", contando os Magikarps das de pegar."""
+        try:
+            imagem = self.abrir_pc()
+            if not item(imagem is not None, "o PC abre (" + (
+                    "/pc" if self.comando_pc else "o PC da frente" if self.so_vender
+                    else "o PC ao lado das pastures") + ")" if imagem is not None else
+                    "o PC não abriu" + ("" if self.vip else
+                                        ": sem VIP, veja onde fica o PC no LEIA-ME")):
+                return
+            try:
+                for caixa in self.caixas.todas():
+                    imagem = pc.ir_para(caixa, imagem, self.caixas)
+                    if imagem is None:
+                        item(False, "o PC fechou enquanto eu passava de caixa")
+                        return
+                    if caixa in self.caixas.ativas:
+                        pc.estoque[caixa] = pc.contar(imagem)
+                        item(True, f"{self.caixas.nome(caixa)}: {pc.estoque[caixa]} "
+                             "Magikarp(s) para trazer")
+                    else:
+                        item(True, f"{self.caixas.nome(caixa)}: a caixa de guardar existe")
+            finally:
+                pc._fechar()
+        finally:
+            self.voltar_do_pc()
+        self.boxes_conferidas = True
 
     def jogando(self):
         """Uma volta do laço com você no jogo e o "/sts enquanto joga" ligado. Devolve o
@@ -1101,7 +1311,7 @@ class Bot:
         pasta = gravador.salvar(motivo, self.resumo())
         if pasta:
             print(f"  o que houve está gravado em: {onde(pasta)}")
-        ctypes.windll.kernel32.Beep(800, 600)
+        self.notificar("O carsex parou", motivo[0].upper() + motivo[1:])
 
     def executar(self):
         gravador.iniciar_fotos(fundo.foto, lambda: f"{self.estado}; {fundo.estado_do_windows()}")
@@ -1150,7 +1360,9 @@ class Bot:
         esperando = None
         try:
             while True:
-                motivo = fundo.motivo_para_esperar()
+                motivo = self.motivo_da_pausa() or fundo.motivo_para_esperar()
+                if motivo != fundo.EM_USO or not self.vender_jogando:
+                    self.aviso = None  # o aviso na tela é só com você jogando
                 if motivo == fundo.EM_USO:
                     self.jogou_em = time.time()
                     if self.vender_jogando and not self.pedidos:

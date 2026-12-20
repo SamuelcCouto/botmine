@@ -21,7 +21,9 @@ Só funciona no Windows. Não precisa instalar nada.
 **[carsex.exe, a versão mais nova](https://github.com/SamuelcCouto/botmine/releases/latest/download/carsex.exe)**
 
 A versão que você tem aparece no painel, na primeira linha do registro (por exemplo,
-"carsex v3"). Quando sair uma nova:
+"carsex v3"). Quando sair uma nova, o painel avisa numa faixa no alto, com o botão
+"Atualizar agora": ele baixa a versão nova, troca o `carsex.exe` e abre de novo. Para
+atualizar à mão:
 
 1. Feche o painel do carsex.
 2. Baixe só o `carsex.exe` pelo link acima e troque o da sua pasta por ele.
@@ -43,6 +45,20 @@ mesmo com você no jogo, numa pausa sua (sem tecla nem clique), sem menu nem cha
 aberto. Com VIP, traz outro Magikarp pelo `/pc`; sem VIP, vende os que estão no time e
 depois aguarda novos. Só Magikarp: os Pokémon que você pega explorando nunca são
 vendidos.
+
+Para sair explorando, o botão **Modo exploração** (Configurações, ou o menu do ícone perto
+do relógio) liga "Só vender" e "/sts enquanto você joga" num clique; de novo, volta como
+estava.
+
+Para uma pausa, aperte **Pausar** no painel ou **Ctrl+Alt+P** (funciona até de dentro do
+jogo): o bot fica parado 15 min. Com "/sts enquanto você joga", um aviso aparece no alto
+do jogo 5 s antes de cada /sts.
+
+## Antes de ligar
+
+**Testar configuração**, nas Configurações, confere o jogo, o `/sts` e o PC com as suas
+caixas, sem vender nada. Minimizado, o painel fica na bandeja do Windows, perto do
+relógio.
 
 ## Sem VIP
 

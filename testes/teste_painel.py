@@ -265,6 +265,37 @@ def passo5(_):
     resultados.append(ok)
     relatar(f"{'ok' if ok else 'FALHOU'}: /sts enquanto você joga marcado e desmarcado no "
             f"bot ligado (marcado: {ligado}; agora {p.bot.vender_jogando})")
+    # o botão Pausar: pausa 15 min e vira Retomar; de novo, retoma
+    p.pausar()
+    pausado = (p.bot.pausado() and p.botao_pausar.cget("text") == "Retomar"
+               and 14 * 60 < p.bot.pausado_ate - time.time() <= 15 * 60)
+    p.pausar()
+    ok = pausado and not p.bot.pausado() and p.botao_pausar.cget("text") == "Pausar"
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: Pausar deixa o bot parado 15 min (o botão vira "
+            f"Retomar: {pausado}) e, de novo, retoma")
+    # o modo exploração: liga "só vender" e "/sts enquanto você joga" num clique (sem o
+    # aviso do PC da frente); de novo, volta como estava
+    antes = (p.so_vender.get(), p.vender_jogando.get())
+    p.so_vender.set(False)
+    p._mudou_so_vender()
+    p.vender_jogando.set(False)
+    p._mudou_vender_jogando()
+    p.trocar_exploracao()
+    ligado = (p.exploracao.get() and p.bot.so_vender and p.bot.vender_jogando
+              and isinstance(painel._preferencias().get("exploracao"), dict))
+    p.trocar_exploracao()
+    ok = (ligado and not p.exploracao.get() and not p.bot.so_vender
+          and not p.bot.vender_jogando and painel._preferencias().get("exploracao") is None)
+    p.trocar_exploracao()
+    p.vender_jogando.set(False)
+    p._mudou_vender_jogando()  # mexer à mão numa das duas acaba o modo, como você deixou
+    ok = ok and not p.exploracao.get() and p.bot.so_vender and not p.bot.vender_jogando
+    p._aplicar_so_vender(antes[0])
+    p._aplicar_vender_jogando(antes[1])
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: o modo exploração liga as duas opções e, de novo, "
+            f"volta como estava (ligado: {ligado}); mexer numa delas à mão acaba o modo")
     # sem VIP e só vendendo, o painel avisa que o personagem fica de frente para o PC:
     # cancelado, nada muda
     avisos = []

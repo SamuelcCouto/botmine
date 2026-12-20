@@ -462,6 +462,48 @@
   de cada tema ficam em `painel.TEMAS`; a barra de título fica escura pelo
   `DwmSetWindowAttribute` (atributo 20).
 
+## Vender jogando sem dica, notificações, atualizar sozinho e o modo exploração (20/12/2026, v5.3)
+
+- O primeiro teste de vender jogando (05:33): o /sts abriu e os 5 slots deram "não
+  reconhecido"; as imagens da depuração mostram o /sts sem dica nenhuma. O aviso na tela
+  era reposicionado a cada 250 ms; cada vez que uma janela se mexe por cima do jogo em
+  foco, o Windows manda ao jogo um WM_MOUSEMOVE com a posição do mouse de verdade, e o
+  cursor do jogo saía do slot. Agora: o aviso só se mexe quando o texto ou o lugar
+  mudam, some antes de o /sts abrir, e `dica_em` põe o cursor de novo no slot 0,12 s
+  antes da imagem. Com o jogador jogando, 5 "não reconhecido" tentam de novo em 20 s
+  antes de "aguardando novos Magikarps".
+- Notificações: `Bot.notificar(título, texto)`, que o painel liga ao balão do ícone
+  (`Bandeja.balao`, NIF_INFO). Sem o ícone (terminal, testes), nada.
+- "Atualizar agora" (só no exe): baixa `releases/download/<tag>/carsex.exe` para
+  `carsex_novo.exe` (confere o tamanho e o "MZ"), desliga o bot e abre o novo com
+  `--instalar <pid> <exe>`; ele espera o antigo fechar (até 90 s), copia-se por cima e
+  abre o `carsex.exe` (com `--ligar` se estava ligado). O exe atualizado apaga o
+  `carsex_novo.exe` ao abrir.
+
+## Testar configuração, as caixas contadas, a pausa, o aviso e a bandeja (20/12/2026, v5.2)
+
+- `Bot.testar_configuracao`: com o bot desligado, o painel cria um bot só para o teste
+  (sem vender) numa thread; ligado, vira um pedido do laço (com o jogador fora do jogo).
+  Abre e fecha o `/sts` sem clicar, abre o PC como o bot abre e passa por todas as
+  caixas de "Nomear boxes". Não usa o `/home`. Ligar fica desligado durante o teste.
+- `pc.contar`: os espaços com o ícone vermelho (os shiny, dourados, não). Nas imagens
+  de verdade, bate com os espaços vazios (21 + 9 = 30). `pc.estoque` guarda a conta de
+  cada caixa de pegar: no "conferir" do começo e depois de cada `_trazer`.
+- A pausa (`Bot.pausar`, 15 min) entra antes de tudo no laço: nem com o jogador fora do
+  jogo o bot age. O atalho é um `RegisterHotKey` (só ouve; não lê o teclado).
+- O aviso (`bandeja.AvisoNaTela`) é uma janela criada uma vez só, ao abrir o painel, que
+  depois só fica transparente ou não: mostrar uma janela nova tiraria o foco do jogo.
+  WS_EX_NOACTIVATE + TRANSPARENT: não recebe o foco nem os cliques. Fica no alto, no
+  meio da janela do jogo. Em `--minimizado`, o foco volta a quem o tinha se qualquer
+  janela do painel o tomar.
+- A bandeja (`bandeja.Bandeja`) roda numa thread com janela escondida própria; o que o
+  painel deve fazer vai por uma fila lida a cada 250 ms. Um segundo painel aberto
+  manda um "clique no ícone" para o primeiro aparecer. O ícone e o atalho só existem no
+  painel de verdade (`iniciar_extras`, no `main`): nos testes, apareceriam na tela do
+  dono e tomariam o atalho do bot ligado.
+- A versão nova: `api.github.com/.../releases/latest` (público, com User-Agent
+  "carsex"), ao abrir e a cada 6 h.
+
 ## O /sts enquanto você joga (20/12/2026, v5.1)
 
 O dono, explorando, esquecia o `/sts` a cada 2 min: com a opção marcada, o bot vende com

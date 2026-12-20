@@ -3,6 +3,42 @@
 As versões que vão para quem usa o bot. A v1 e a v2 foram mandadas em zip; a partir da
 v3, ficam nas [releases do GitHub](https://github.com/SamuelcCouto/botmine/releases).
 
+## v5.3 (20/12/2026)
+
+- **Vender enquanto joga, corrigido:** com o jogo em foco, o bot abria o /sts e não via
+  a dica dos Pokémon, então não vendia nada. Agora o aviso na tela some antes de o /sts
+  abrir, e o bot recoloca o cursor no Pokémon antes de ler a dica. Se mesmo assim não
+  reconhecer ninguém, tenta de novo em 20 s antes de concluir que acabaram os
+  Magikarps.
+- **Notificações no lugar dos bipes:** quando o bot para, quando o time enche dos que
+  ficam e quando a caixa de guardar enche, sai uma notificação do Windows do ícone perto
+  do relógio.
+- **Magikarps acabando:** no "Só vender", uma notificação avisa quando os Magikarps das
+  caixas dão para menos de 30 min de vendas, e quando acabam.
+- **Atualizar agora:** na faixa de versão nova, o bot baixa a versão nova, desliga,
+  troca o carsex.exe e abre de novo (ligado, se estava).
+- **Modo exploração:** um botão nas Configurações (e no menu do ícone perto do relógio)
+  liga "Só vender" e "/sts enquanto você joga" num clique. Clicando de novo, volta como
+  estava.
+
+## v5.2 (20/12/2026)
+
+- **Testar configuração:** um botão nas Configurações que confere tudo de uma vez, sem
+  vender nada: o jogo aberto, o F3+P, a tela, o chat, as pastures, o /sts e o PC com as
+  caixas de "Nomear boxes". O Registro mostra um item por linha (✔ certo, ! aviso, ✘ a
+  corrigir).
+- **Magikarps nas caixas:** ao abrir o PC, o bot conta os Magikarps das caixas de pegar.
+  A aba Rendimento mostra quantos restam e até que horas eles dão para vender.
+- **Versão nova:** quando sai uma versão nova no GitHub, uma faixa no alto do painel
+  avisa, com o botão "Baixar".
+- **Pausar:** um botão no alto do painel (e o atalho Ctrl+Alt+P, que funciona até de
+  dentro do jogo) deixa o bot parado por 15 min. De novo, retoma.
+- **Aviso na tela:** com "/sts enquanto você joga", um aviso aparece no alto do jogo
+  5 s antes do /sts ("/sts em 4 s"), para você soltar as teclas. Ele não tira o foco
+  nem pega os cliques.
+- **Bandeja do Windows:** minimizado, o painel vai para perto do relógio. Um clique no
+  ícone o abre de novo; o botão direito tem Pausar e Desligar.
+
 ## v5.1 (20/12/2026)
 
 - **/sts enquanto você joga:** uma caixinha nova nas Configurações. Marcada, o bot

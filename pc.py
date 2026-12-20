@@ -338,6 +338,18 @@ def shiny(imagem, indice):
     return dourado > vermelho
 
 
+# quantos Magikarps cada caixa de pegar tinha da última vez que o bot a viu ({caixa:
+# quantos}): o painel mostra a soma e até quando eles dão para vender
+estoque = {}
+
+
+def contar(imagem):
+    """Quantos Magikarps a caixa aberta tem para trazer: os espaços com o ícone vermelho
+    (os shiny, dourados, ficam na caixa). Uma conta aproximada: outro Pokémon vermelho
+    também conta."""
+    return sum(1 for i in range(len(CAIXA)) if ocupado(imagem, i) and not shiny(imagem, i))
+
+
 def vagas_no_time(imagem):
     """Slots vazios do time (2 a 6): só fundo cinza, sem ícone nem texto."""
     px = imagem.load()
@@ -554,6 +566,8 @@ def reabastecer(abrir, conferir=False, vagas=(), caixas=None, guardar=()):
                 imagem = ir_para(caixa, imagem, caixas)
                 if imagem is None:
                     return trazidos
+                if caixa in caixas.ativas:
+                    estoque[caixa] = contar(imagem)
             print("  conferi as caixas: " + ", ".join(caixas.nome(n) for n in caixas.todas())
                   + " estão no PC")
         if guardar and caixas.guardar:
@@ -574,6 +588,7 @@ def reabastecer(abrir, conferir=False, vagas=(), caixas=None, guardar=()):
                 break
             quantos, certo = _trazer()
             trazidos += quantos
+            estoque[caixa] = contar(_ver())
             if not certo:
                 break
     except fundo.Parada:

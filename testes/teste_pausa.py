@@ -23,6 +23,8 @@
    coleta nem o /home. O /sts que não abre (uma tecla sua no meio) não conta para parar
    o bot. O chat aberto (desenhado) é reconhecido, e nenhuma imagem real é confundida.
    Com você no jogo, limpar_tela não aperta Esc fora dos menus do bot.
+7. O aviso na tela antes do /sts (com você jogando), a pausa (o bot não faz nada até
+   retomar) e o "Testar configuração" (sem o jogo; e com tudo certo, sem vender nada).
 
 Rode na pasta do bot: python testes\\teste_pausa.py
 """
@@ -751,6 +753,165 @@ confere(limpa and teclas.count("esc") >= 1 and teclas[0] == "esc" and pausa_sua
         and not fundo.com_voce(),
         f"com você no jogo, limpar_tela só aperta Esc no /sts do bot ({teclas}) e não fecha "
         "a sua pausa")
+
+
+# ----- 7. o aviso na tela, a pausa e o teste da configuração -----
+
+print("7. o aviso na tela, a pausa e o teste da configuração")
+import pc  # noqa: E402
+import vendedor  # noqa: E402
+
+# o aviso: uns segundos antes, a contagem; na hora, "Hora do /sts"; vendendo, outro;
+# depois, nenhum
+bot = coletor.Bot(False, respiro=0, vender_jogando=True)
+v = bot.vendedor
+avisos = []
+copias = (fundo.parado_ha, fundo.ver, visao.mira_visivel)
+fundo.parado_ha = lambda: 0.0
+try:
+    v.ultima_venda = time.time() - vendedor.ESPERA_VENDA + 30
+    v.proxima = 0.0
+    bot.vender_com_voce()
+    avisos.append(bot.aviso)
+    v.ultima_venda = time.time() - vendedor.ESPERA_VENDA + 3.5
+    bot.vender_com_voce()
+    avisos.append(bot.aviso)
+    v.ultima_venda = time.time() - vendedor.ESPERA_VENDA - 1
+    bot.vender_com_voce()  # na hora, com você mexendo
+    avisos.append(bot.aviso)
+    fundo.parado_ha = lambda: 10.0
+    fundo.ver = lambda: mundo_real
+    visao.mira_visivel = lambda im: True
+    durante = []
+
+    def tentar():
+        durante.append(bot.aviso)
+        v.vendeu = v.tem_vaga = True
+        v.proxima = time.time() + 3600
+        return None
+
+    v.tentar = tentar
+    bot.reabastecer = lambda guardar=(): 1
+    bot.vender_com_voce()
+    avisos.append(bot.aviso)
+finally:
+    fundo.parado_ha, fundo.ver, visao.mira_visivel = copias
+confere(avisos[0] is None and avisos[1][0] == "/sts em 4 s" and avisos[2][0] == "Hora do /sts"
+        and durante == [None] and avisos[3] is None,
+        f"o aviso na tela: nada a 30 s, a contagem a {coletor.AVISO_ANTES} s, 'Hora do "
+        f"/sts' com você mexendo; vendendo e depois, nenhum (a janela não se mexe na venda) ({avisos}; {durante})")
+
+# com você jogando, nenhuma dica reconhecida (a dica que não apareceu): tenta de novo em
+# 20 s antes de concluir que o time não tem Magikarp
+bot = coletor.Bot(False, respiro=0, vip=False, vender_jogando=True)
+v = bot.vendedor
+
+
+def sem_dica():
+    v.vendeu = v.tem_vaga = False
+    v.nao_lidos = 5
+    return None
+
+
+v.tentar = sem_dica
+bot._vender_com_voce()
+primeira = (bot.aguardando_magikarps, round(bot.proxima_com_voce - time.time()))
+bot._vender_com_voce()
+segunda = (bot.aguardando_magikarps, round(bot.proxima_com_voce - time.time()))
+confere(primeira == (False, 20) and segunda == (True, coletor.SEM_MAGIKARP_JOGANDO),
+        f"nenhuma dica reconhecida jogando: de novo em 20 s ({primeira}); na 2ª, aguarda "
+        f"novos Magikarps ({segunda})")
+
+# a pausa: com o bot pausado, o laço não faz nada (nem com você fora do jogo); retomado,
+# volta a vender
+bot, feito = None, []
+
+
+def laco_pausado(retomar_em=None, segundos=1.5):
+    bot = coletor.Bot(False, respiro=0)
+    feito = []
+    bot.conferir_carteira = lambda: feito.append("carteira")
+    bot.rodada = lambda: feito.append("coleta")
+
+    def vender():
+        feito.append("venda")
+        bot.vendedor.proxima = time.time() + 3600
+
+    bot.vendedor.tentar = vender
+    bot.vendedor.proxima = 0.0
+    bot.carteira_inicial = 1.0
+    bot.proxima_carteira = time.time() + 3600
+    bot.pausar()
+    copias = (fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo)
+    fundo.motivo_para_esperar = lambda: None
+    fundo.pausa_ao_perder_foco = lambda: False
+    fundo.soltar_tudo = lambda todas=False: None
+    if retomar_em is not None:
+        threading.Timer(retomar_em, bot.retomar).start()
+    threading.Timer(segundos, bot.parar.set).start()
+    try:
+        bot._executar()
+    finally:
+        fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo = copias
+    return bot, feito
+
+
+bot, feito = laco_pausado()
+confere(feito == [] and bot.estado.startswith("esperando: pausado por você até"),
+        f"pausado: nada de venda, coleta nem /carteira ({feito}; {bot.estado!r})")
+bot, feito = laco_pausado(retomar_em=0.5, segundos=3.5)
+confere(feito[:1] == ["venda"] and not bot.pausado(),
+        f"retomado, volta a vender ({feito})")
+
+# o teste da configuração sem o Minecraft aberto: um item a corrigir, e mais nada
+bot = coletor.Bot(False)
+copia = fundo._janela
+fundo._janela = lambda: None
+try:
+    erros = bot.testar_configuracao()
+finally:
+    fundo._janela = copia
+confere(erros == 1, f"testar a configuração sem o jogo: 1 item a corrigir ({erros})")
+
+# com tudo certo: confere as pastures, o /sts e o PC (contando os Magikarps de cada caixa
+# de pegar), sem vender, trazer nem guardar nada
+pc_magikarp = Image.open(PASTA / "testes" / "amostras" / "pc_magikarp.png").convert("RGB")
+bot = coletor.Bot(False, caixas=pc.Caixas(ativas=(1, 2), guardar=4))
+feito = []
+copias = (fundo._janela, fundo.descricao_do_jogo, fundo.motivo_para_esperar,
+          fundo.pausa_ao_perder_foco, fundo.tamanho, fundo.limpar_tela, fundo.tecla,
+          fundo.escrever, fundo.ver, vendedor.tela_sts, pc.ir_para, pc._fechar,
+          tela.arquivo_opcoes)
+fundo._janela = lambda: 1
+fundo.descricao_do_jogo = lambda: "o jogo de mentira"
+fundo.motivo_para_esperar = lambda: None
+fundo.pausa_ao_perder_foco = lambda: False
+fundo.tamanho = lambda: (1920, 1009)
+fundo.limpar_tela = lambda: True
+fundo.tecla = lambda nome, segundos=0.05: feito.append(nome)
+fundo.escrever = lambda texto: feito.append(texto)
+fundo.ver = lambda: mundo_real
+vendedor.tela_sts = lambda imagem: True
+pc.ir_para = lambda alvo, imagem, caixas=None: feito.append(f"caixa {alvo}") or pc_magikarp
+pc._fechar = lambda: feito.append("fecha o PC")
+tela.arquivo_opcoes = lambda: "options.txt"
+bot.olhar_pastures = lambda: (mundo_real, [{}] * 4)
+bot.abrir_pc = lambda: feito.append("abre o PC") or pc_magikarp
+bot.vendedor.tentar = lambda: feito.append("VENDEU")
+pc.estoque.clear()
+try:
+    erros = bot.testar_configuracao()
+finally:
+    (fundo._janela, fundo.descricao_do_jogo, fundo.motivo_para_esperar,
+     fundo.pausa_ao_perder_foco, fundo.tamanho, fundo.limpar_tela, fundo.tecla,
+     fundo.escrever, fundo.ver, vendedor.tela_sts, pc.ir_para, pc._fechar,
+     tela.arquivo_opcoes) = copias
+confere(erros == 0 and "/sts" in feito and "VENDEU" not in feito
+        and [f for f in feito if f.startswith("caixa")] == ["caixa 1", "caixa 2", "caixa 4"]
+        and feito[-1] == "fecha o PC" and pc.estoque == {1: 21, 2: 21},
+        f"testar a configuração com tudo certo: o /sts, o PC e as caixas 1, 2 e a de "
+        f"guardar, contando os Magikarps ({pc.estoque}), sem vender ({feito})")
+pc.estoque.clear()
 
 print()
 print("TUDO CERTO" if not falhas else f"{len(falhas)} FALHA(S)")

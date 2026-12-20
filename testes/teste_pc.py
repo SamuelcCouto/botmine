@@ -680,12 +680,15 @@ confere(caminho.passos[-2:] == [("a", BLOCO), ("a", BLOCO)],
 
 # o time cheio dos que ficam (100%, shiny, HA): guarda na caixa de guardar e traz outros
 print("3b. o time cheio dos que ficam")
-bipes = []
-ctypes_real = coletor.ctypes
-coletor.ctypes = types.SimpleNamespace(windll=types.SimpleNamespace(
-    kernel32=types.SimpleNamespace(Beep=lambda f, d: bipes.append(1))))
+bipes = []  # as notificações do Windows (eram bipes até a v5.2)
+
+
+def notificar(titulo, texto):
+    bipes.append(titulo)
+
+
 try:
-    bot = coletor.Bot(False, caixas=SUAS)
+    bot = coletor.Bot(False, caixas=SUAS, notificar=notificar)
     chamadas = []
     trazer = [4]
     bot.reabastecer = lambda guardar=(): chamadas.append(list(guardar)) or trazer[0]
@@ -693,15 +696,15 @@ try:
     bot.time_cheio()
     confere(chamadas == [[2, 3, 4, 6]] and not bipes and bot.guardar_depois == 0,
             "guarda os que ficam (os slots 2, 3, 4 e 6; o 5, não lido, fica) e traz outros, "
-            "sem bipe")
+            "sem notificação")
     trazer[0] = 0
     bot.time_cheio()
     bot.time_cheio()
     confere(chamadas == [[2, 3, 4, 6]] * 2 and len(bipes) == 1
             and bot.guardar_depois > time.time() + coletor.GUARDAR_DE_NOVO - 5,
-            "sem conseguir trocar (a caixa cheia?): avisa uma vez, com bipe, e só tenta de novo "
+            "sem conseguir trocar (a caixa cheia?): avisa uma vez, com notificação, e só tenta de novo "
             f"em {coletor.GUARDAR_DE_NOVO // 60} min, não a cada venda")
-    bot = coletor.Bot(False)
+    bot = coletor.Bot(False, notificar=notificar)
     bot.reabastecer = lambda guardar=(): chamadas.append(list(guardar)) or 4
     bot.vendedor.ficam = {2: "100%"}
     chamadas.clear()
@@ -709,9 +712,30 @@ try:
     bot.time_cheio()
     bot.time_cheio()
     confere(chamadas == [] and len(bipes) == 1,
-            "sem caixa de guardar no painel: não abre o PC, avisa uma vez com bipe (como antes)")
+            "sem caixa de guardar no painel: não abre o PC, avisa uma vez com notificação")
 finally:
-    coletor.ctypes = ctypes_real
+    pass
+
+# só vendendo: avisa uma vez quando os Magikarps das caixas dão para menos de 30 min; de
+# novo só depois de as caixas serem enchidas. Coletando os ovos, nunca
+avisos = []
+bot = coletor.Bot(False, so_vender=True, notificar=lambda t, x: avisos.append(x))
+pc.estoque.clear()
+pc.estoque.update({1: 0, 2: 9})
+bot.conferir_estoque()  # a Box 3 ainda não contada: nada
+pc.estoque[3] = 0
+bot.conferir_estoque()
+bot.conferir_estoque()
+pc.estoque[3] = 30
+bot.conferir_estoque()  # enchida
+pc.estoque.update({2: 0, 3: 0})
+bot.conferir_estoque()
+coletando = coletor.Bot(False, notificar=lambda t, x: avisos.append("coletando"))
+coletando.conferir_estoque()
+pc.estoque.clear()
+confere(len(avisos) == 2 and "uns 9" in avisos[0] and "Acabaram" in avisos[1],
+        f"só vendendo, os Magikarps acabando: avisa uma vez, e de novo depois de enchidas; "
+        f"coletando, não ({avisos})")
 
 
 # ----- 4. o ninho da mira -----
@@ -824,6 +848,28 @@ finally:
 
 confere(painel._moedas(5061357) == "5.061.357" and painel._vendas(1) == "1 venda"
         and painel._vendas(12) == "12 vendas", "números: 5.061.357, 1 venda, 12 vendas")
+
+# quantos Magikarps a caixa aberta tem (imagens de verdade), e o texto do painel
+contas = {nome: pc.contar(Image.open(AMOSTRAS / f"{nome}.png").convert("RGB"))
+          for nome in ("pc_box1", "pc_magikarp", "pc_magikarp_pt", "pc_time_cheio")}
+confere(contas == {"pc_box1": 0, "pc_magikarp": 21, "pc_magikarp_pt": 21,
+                   "pc_time_cheio": 20},
+        f"os Magikarps contados na caixa aberta, em imagens de verdade ({contas})")
+falso = types.SimpleNamespace(caixas=pc.Caixas(ativas=(1, 2, 3)))
+pc.estoque.clear()
+sem_contar = painel.Painel._texto_estoque(falso)
+pc.estoque.update({1: 0, 2: 183, 3: 30})
+todas = painel.Painel._texto_estoque(falso)
+pc.estoque.clear()
+pc.estoque.update({2: 12})
+parte = painel.Painel._texto_estoque(falso)
+pc.estoque.clear()
+pc.estoque.update({1: 0, 2: 0, 3: 0})
+vazias = painel.Painel._texto_estoque(falso)
+pc.estoque.clear()
+confere("conto quando" in sem_contar and "uns 213 Magikarps" in todas
+        and "7 h 24 min" in todas and "pelo menos 12" in parte and "acabaram" in vazias,
+        f"o painel: {sem_contar!r} / {todas!r} / {parte!r} / {vazias!r}")
 
 print()
 print("TUDO CERTO" if not falhas else f"{len(falhas)} FALHA(S)")

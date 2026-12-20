@@ -80,23 +80,37 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
 
 ## Como usar
 - Dois cliques em `carsex.pyw` ou no atalho "Abrir carsex", na área de trabalho, abrem o
-  painel. Em cima, sempre à vista: a situação, Ligar, Desligar e o botão do tema (claro
-  ou escuro). Fechar a janela também desliga. Três abas (o dono pediu pouco texto):
+  painel. Em cima, sempre à vista: a situação, Ligar, Desligar, Pausar (15 min; também
+  Ctrl+Alt+P, de qualquer lugar) e o botão do tema (claro ou escuro). Com uma versão
+  nova no GitHub, uma faixa com "Atualizar agora" (no exe: baixa o `carsex_novo.exe`,
+  desliga, e o exe novo, aberto com `--instalar`, espera o antigo fechar, se copia por
+  cima e abre ligado se estava; pelo código, "Baixar" abre a página). Fechar a janela
+  também desliga; minimizar
+  leva para a bandeja do Windows (um clique no ícone abre; o botão direito tem Pausar,
+  Modo exploração e Desligar). Avisos para o jogador são notificações do Windows saindo
+  desse ícone, nunca bipes (o dono não gosta: v5.3): o bot parou, o time cheio dos que
+  ficam e, só no "Só vender", os Magikarps acabando (menos de 30 min de vendas). Três abas (o dono pediu pouco texto):
   - Rendimento: em destaque, quanto a carteira subiu desde que ligou (sem leitura da
     carteira, a soma das vendas), com a hora da última leitura ao lado; a contagem até
     a próxima venda, grande; pelas vendas, a última hora e a média por minuto; numa
-    linha, os ovos e o aproveitamento (vendas feitas / possíveis, 1 a cada 2:05).
+    linha, os ovos e o aproveitamento (vendas feitas / possíveis, 1 a cada 2:05); e
+    os Magikarps que restam nas caixas de pegar (contados ao abrir o PC) e até quando
+    dão.
     Desligado, mostra a última vez ligado (de `sessoes.csv`).
   - Configurações: valem na hora, com o bot ligado, e ficam em `preferencias.json`.
     "Voltar a agir depois que você sai do jogo" (Instantâneo, 10 s, 15 s, 30 s, 1 min;
     sem escolher, 1 min): o tempo sem você no jogo (e depois de Ligar) até o bot mexer
-    nele. A chave "VIP". "Só vender, sem coletar os ovos": não coleta, não anda, não usa
+    nele. A chave "VIP" e, na linha dela, "Modo exploração" (liga "Só vender" e "/sts
+    enquanto você joga" num clique, guardando como estavam; de novo, volta; mexer numa
+    das duas à mão acaba o modo). "Só vender, sem coletar os ovos": não coleta, não anda, não usa
     o `/home breed`; vende e traz das Box 1 a 3 pelo `/pc` ou, sem VIP, pelo PC da
     frente (e o `/home pc`). "Vender também os Magikarps 100%". "/sts enquanto você
     joga": vende com o jogador no jogo (veja as regras). Homes: os nomes da de
     frente para as pastures e da de frente para o PC. "Nomear boxes", que abre a janela
-    das 50 caixas: nome no jogo, pegar e guardar. E "Salvar gravação", que guarda o
-    que houve nos últimos minutos.
+    das 50 caixas: nome no jogo, pegar e guardar. "Testar configuração": confere o
+    jogo, F3+P, a tela, o chat, as pastures, o `/sts` e o PC com as caixas, sem vender
+    nem usar o `/home`. E "Salvar gravação", que guarda o que houve nos últimos
+    minutos.
   - Registro: só o que o bot escreve.
 - `pythonw carsex.pyw --ligar` abre o painel já ligado (para religar sem clicar; o
   `--so-vendendo` das versões antigas é aceito e não faz nada). Com `--minimizado`, ele
@@ -147,6 +161,9 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   `visao.py`: ninhos, ovos e menus na imagem. `leitor.py`: lê a dica do /sts e as mensagens
   do chat (em qualquer tamanho do texto do chat; também um valor depois de um rótulo,
   como as moedas) com as fontes que o bot conhece.
+  `bandeja.py`: o ícone perto do relógio, o atalho Ctrl+Alt+P, o aviso na tela antes
+  do `/sts` (com o jogador jogando) e a conferência de versão nova no GitHub (só lê a
+  página pública); só o painel de verdade os cria, não os testes.
   `fundo.py`: teclas e cliques para a janela. `captura.py`: imagem da janela. `tela.py`:
   converte as posições, medidas na tela de referência (a do dono), para a tela atual; na
   de referência, devolve exatamente as medidas originais. `gravador.py`: a caixa-preta.
@@ -185,7 +202,7 @@ Na pasta do bot:
   foco de quem está usando o PC), inclusive o `/carteira` como primeiro comando (com a
   resposta de verdade), a contagem da próxima venda e o `/sts` desativado, o tempo
   para voltar a agir, "só vender", "vender os 100%" e a chave VIP trocados com o bot
-  ligado, o "/sts enquanto você joga" marcado e desmarcado, o aviso do "só vender" sem
+  ligado, o "/sts enquanto você joga" marcado e desmarcado, o Pausar, o aviso do "só vender" sem
   VIP (confirmado e cancelado), os nomes das homes, "Nomear boxes" (o
   que a janela recusa e o que vale no bot ligado) e o tema escuro.
 - `python testes\teste_telas.py`: outras telas e escalas de interface, com imagens do jogo
@@ -204,7 +221,11 @@ Na pasta do bot:
   cada 5 s), com um jogo de mentira; e o "/sts enquanto você joga": só numa pausa sua,
   sem menu nem chat aberto (o chat desenhado é reconhecido e nenhuma imagem real é
   confundida), com VIP o `/pc`, sem VIP a espera por novos Magikarps, o `/sts` que não
-  abre sem contar para parar e o `limpar_tela` que não aperta Esc fora dos menus do bot.
+  abre sem contar para parar e o `limpar_tela` que não aperta Esc fora dos menus do bot;
+  o aviso na tela antes do `/sts`, a pausa e o "Testar configuração".
+- `python testes\teste_bandeja.py`: as versões, o "Atualizar agora" (de um servidor de
+  mentira nesta máquina: o exe inteiro, o que não é programa, a troca com `--instalar`)
+  e o aviso na tela, que não se mexe à toa.
 - `python testes\teste_pc.py`: a busca das caixas (fora de ordem, faltando, 53
   passadas, o PC aberto na última caixa, a Box 48 dando a volta, caixas com nome e o
   título "Magikarp 100" de um print do jogo), guardar os que ficam (a caixa cheia, o
@@ -212,7 +233,8 @@ Na pasta do bot:
   aparecer vazio), o `/pc` e o PC ao lado das pastures (e o "só vender", que não anda;
   e sem VIP: o PC da frente e o `/home pc`, sem encher o chat), o PC em português
   (`pc_*_pt.png`), os nomes das homes, o ninho da mira (também de perto, agachado, em imagens de verdade:
-  `mira_agachado_*.png`) e as contas do painel, com um PC de mentira.
+  `mira_agachado_*.png`), os Magikarps contados na caixa (imagens de verdade) e as
+  contas do painel, com um PC de mentira.
 - `python testes\teste_painel_jogo.py`: no jogo de verdade, e vende de verdade. Só com o
   dono de acordo.
 

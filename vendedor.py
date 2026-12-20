@@ -78,6 +78,11 @@ def dica_em(x, y):
             agora = fundo.seu_mouse()
             mexeu = mexeu or fundo.mouse_passou(antes, agora)
             antes = agora
+        # o cursor de novo no slot, colado à imagem: com o jogo em foco (o /sts enquanto
+        # você joga), o Windows pode devolver ao jogo a posição do seu mouse de verdade
+        # (quando uma janela se mexe por cima dele, por exemplo), e a dica sumiria
+        fundo.mover(x, y)
+        time.sleep(0.12)
         imagem = fundo.ver()
         if not (mexeu or fundo.mouse_passou(antes, fundo.seu_mouse())):
             break
@@ -311,6 +316,7 @@ class Vendedor:
         # os slots com Magikarps que ficam (100%, shiny ou HA), na última ida ao /sts:
         # {slot: motivo}. Com o time cheio deles, o bot os guarda na box de guardar
         self.ficam = {}
+        self.nao_lidos = 0      # na última ida ao /sts, os slots cuja dica não foi reconhecida
         self.vender_100 = False  # vende também os Magikarps 100% (o painel muda)
         # o último V ou a última recusa do /sts; vale também depois de reiniciar o bot
         self.ultima_venda = _ultima_venda_registrada()
@@ -417,6 +423,7 @@ class Vendedor:
     def _escolher_e_vender(self):
         estava_bloqueado, self.bloqueado = self.bloqueado, False
         presos = 0  # slots com Pokémon que o bot não vende
+        self.nao_lidos = 0  # slots cuja dica não foi reconhecida (outro Pokémon, ou nenhuma)
         # o slot 1 (Litwick) nem é consultado
         for slot in range(2, 7):
             x, y = no_sts((X_PARTY[slot], Y_PARTY))
@@ -429,6 +436,7 @@ class Vendedor:
             if not dica["magikarp"]:
                 print(f"  slot {slot}: não reconhecido")
                 presos += 1
+                self.nao_lidos += 1
                 continue
             ivs, preco, shiny = dica["ivs"], dica["preco"], dica["shiny"]
             ha = dica.get("ha")

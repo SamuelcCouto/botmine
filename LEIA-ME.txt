@@ -37,7 +37,9 @@ Só funciona no Windows. Não precisa instalar nada (nem Python).
 
 ATUALIZAR: a versão que você tem aparece no painel, na primeira linha do registro (por
 exemplo, "carsex v3"). As versões novas saem no endereço do item 1, com o que mudou em
-cada uma. Para atualizar, feche o painel, baixe só o "carsex.exe" novo em
+cada uma, e o painel avisa numa faixa no alto quando sai uma: o botão "Atualizar
+agora" baixa a versão nova, desliga o bot, troca o carsex.exe e abre de novo (ligado, se
+estava). Para atualizar à mão, feche o painel, baixe só o "carsex.exe" novo em
     https://github.com/SamuelcCouto/botmine/releases/latest/download/carsex.exe
 e troque o da sua pasta por ele: os outros arquivos (as vendas, o registro, as suas
 escolhas no painel) ficam. Se você tinha o bot com o nome antigo ("Bot das pastures.exe"),
@@ -117,11 +119,15 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
 
 3. USAR
 -------
-- Em cima do painel ficam Ligar, Desligar e o botão do tema (claro ou escuro). Fechar
-  o painel também desliga. Embaixo, três abas:
+- Em cima do painel ficam Ligar, Desligar, Pausar e o botão do tema (claro ou escuro).
+  Fechar o painel também desliga. Minimizado, ele vai para a bandeja do Windows, perto
+  do relógio: um clique no ícone do ovo o abre de novo, e o botão direito tem Pausar,
+  Modo exploração e Desligar. Quando algo precisa de você (o bot parou, o time encheu
+  dos que ficam), sai uma notificação do Windows desse ícone. Embaixo, três abas:
     Rendimento      quanto o bot rende e quando é a próxima venda (veja "QUANTO O
                     BOT RENDE", abaixo).
-    Configurações   as escolhas abaixo e o botão "Salvar gravação". Valem na hora,
+    Configurações   as escolhas abaixo e os botões "Testar configuração" e "Salvar
+                    gravação". As escolhas valem na hora,
                     mesmo com o bot ligado, e ficam guardadas para a próxima vez.
     Registro        tudo o que o bot está fazendo, na hora.
 - Enquanto você estiver no Minecraft, o bot espera. Depois que você sai dele (clica em
@@ -142,12 +148,23 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   SÓ MAGIKARP: os Pokémon que você pega explorando NUNCA são vendidos, nem o slot 1,
   shiny, HA ou o que o bot não conseguiu ler. Com você jogando, ele não coleta os ovos,
   não anda e não usa o /home.
+  AVISO NA TELA: 5 s antes de cada /sts, aparece no alto do jogo "/sts em 4 s". Ele não
+  tira o foco do jogo nem pega os cliques.
+- MODO EXPLORAÇÃO: o botão "Modo exploração" (Configurações, ao lado do VIP, ou no
+  menu do ícone perto do relógio) liga "Só vender" e "/sts enquanto você joga" num
+  clique, para você sair explorando. Clicando de novo, as duas opções voltam como
+  estavam. Sem VIP, se você sair do jogo, vale o "Só vender" sem VIP: o bot abre o PC da
+  frente e, sem ele, usa o /home pc (só depois de 5 min sem você no jogo).
+- PAUSAR: o botão Pausar, no alto do painel, ou Ctrl+Alt+P, de qualquer lugar (até de
+  dentro do jogo), deixa o bot parado 15 minutos, sem vender nem coletar. Apertar de
+  novo retoma antes.
 - As outras Configurações:
     VIP: ligada (como começa), o PC abre pelo /pc; desligada, pelo PC ao lado das
       pastures (veja "O PC", no item 2).
     Só vender, sem coletar os ovos: o bot só vende no /sts e traz Magikarps das caixas
-      que você marcou: não anda e não usa o /home breed. Com VIP, pelo /pc, onde o personagem
-      estiver. Sem VIP, deixe o personagem parado de frente para um PC, olhando para
+      que você marcou: não anda e não usa o /home breed. Com VIP, pelo /pc, onde o
+      personagem estiver. Uma notificação avisa quando os Magikarps das caixas dão para
+      menos de 30 minutos de vendas, e quando acabam. Sem VIP, deixe o personagem parado de frente para um PC, olhando para
       ele (o painel avisa ao marcar): o bot abre esse PC. Marque ali a home "pc"
       (/sethome pc): se o servidor mandar todo mundo para o spawn, o bot usa o /home pc
       para voltar para a frente do PC.
@@ -182,7 +199,9 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
     minuto
   Embaixo, os ovos coletados e o aproveitamento: quantas das vendas possíveis ele fez
   (o máximo é 1 a cada 2:05), que cai quando você joga (o bot espera) ou quando falta
-  Magikarp. Se o bot parar sozinho, o painel diz o motivo em vermelho.
+  Magikarp. E quantos Magikarps restam nas caixas de pegar, contados da última vez que
+  o bot abriu o PC, e até que horas eles dão para vender. Se o bot parar sozinho, o
+  painel diz o motivo em vermelho.
 - Um pouco antes de reiniciar, o servidor desativa o /sts ("O comando /sts está
   desativado no momento.") e depois manda todos para o spawn. O bot percebe, segue
   coletando os ovos e tenta o /sts de novo a cada 3 minutos. Depois do reinício, ele
@@ -212,6 +231,10 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
 
 4. SE ALGO NÃO FUNCIONAR
 ------------------------
+- Comece pelo botão "Testar configuração" (Configurações): ele confere o jogo, o F3+P,
+  a tela, o chat, as pastures, o /sts e o PC com as suas caixas, sem vender nada, e
+  escreve no Registro um item por linha (✔ certo, ! aviso, ✘ a corrigir). As homes ele
+  não confere: o /home tiraria o personagem do lugar.
 - Ao ligar, o painel mostra o jogo que o bot achou (o nome da janela, o programa e o
   perfil), o tamanho da área do jogo, a GUI Scale e o FOV.
 - "o Minecraft não está aberto": o bot acha o jogo pela janela, em qualquer launcher.

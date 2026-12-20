@@ -8,7 +8,10 @@ registro.txt, nesta pasta, e a caixa-preta (gravador.py) grava tudo na pasta
 Três abas: Rendimento (quanto o bot rende, pela carteira que ele lê com o /carteira, e
 a contagem até a próxima venda), Configurações (o que o bot faz, e a chave VIP; as
 escolhas valem na hora e ficam em preferencias.json) e Registro (o que o bot escreve).
-O botão do tema troca entre o claro e o escuro.
+O botão do tema troca entre o claro e o escuro. "Pausar" (ou Ctrl+Alt+P, de qualquer
+lugar, até de dentro do jogo) deixa o bot parado 15 min; de novo, retoma. Minimizado, o
+painel vai para a bandeja do Windows, perto do relógio (bandeja.py): um clique no ícone
+o abre de novo. Com uma versão nova no GitHub, uma faixa em cima avisa.
 
 Modo desenvolvedor, para testar cada parte do bot na hora: Ctrl+Shift+clique na bolinha
 da situação (no canto de cima, à esquerda) ou Ctrl+Shift+D. Abre uma janela com um
@@ -23,6 +26,7 @@ pastures, o bot sempre segue vendendo.)
 
 import ctypes
 import json
+import os
 import queue
 import sys
 import tempfile
@@ -30,10 +34,12 @@ import threading
 import time
 import tkinter as tk
 import traceback
+import webbrowser
 from ctypes import wintypes
 from pathlib import Path
 from tkinter import messagebox, ttk
 
+import bandeja
 import coletor
 import fundo
 import gravador
@@ -98,6 +104,12 @@ def _ja_aberto(trazer=True):
         return False
     if not trazer:
         return True
+    icone = _user32.FindWindowW("carsex.Bandeja", None)
+    if icone:
+        # o painel pode estar escondido na bandeja: pede para ele aparecer, como um clique
+        # no ícone
+        _user32.PostMessageW(icone, bandeja.WM_BANDEJA, 0, bandeja.WM_LBUTTONUP)
+        return True
     for titulo in (TITULO, TITULO_ANTIGO):
         # com a classe das janelas do Tk: uma pasta aberta pode ter o mesmo título
         janela = _user32.FindWindowW("TkTopLevel", titulo)
@@ -121,19 +133,27 @@ def _devolver_foco(raiz, anterior):
         meu = int(raiz.wm_frame(), 16)
     except (tk.TclError, ValueError):
         return
-    if anterior and anterior != meu and _user32.GetForegroundWindow() == meu \
+    em_foco = _user32.GetForegroundWindow()
+    dono = wintypes.DWORD()
+    _user32.GetWindowThreadProcessId(em_foco, ctypes.byref(dono))
+    # o painel ou outra janela dele (o aviso na tela) com o foco
+    if anterior and anterior != meu and em_foco and dono.value == os.getpid() \
             and _user32.IsWindow(anterior):
         _user32.SetForegroundWindow(anterior)
 
 
-def _abrir_minimizado(raiz, anterior):
+def _abrir_minimizado(raiz, anterior, na_bandeja=False):
     """--minimizado: a janela aparece minimizada e, se tomar o foco, devolve.
 
     Mesmo minimizado, o Tk ativa a janela quando ela aparece (logo depois de o mainloop
     começar): conferir a cada 30 ms nos 2 primeiros segundos deixa o painel com o foco
-    só por um instante.
+    só por um instante. Com o ícone na bandeja (`na_bandeja`), o painel vai direto para
+    lá, sem aparecer.
     """
-    raiz.iconify()
+    if na_bandeja:
+        raiz.withdraw()
+    else:
+        raiz.iconify()
     fim = time.time() + 2
 
     def conferir():
@@ -282,6 +302,15 @@ class Painel:
         self.sessoes = []                # as vezes que o bot ficou ligado (sessoes.csv)
         self.sessoes_lidas_em = 0.0
         self.rotulos_quebrados = []      # (aba, rótulo, quanto descontar da largura dela)
+        self.bandeja = None              # o ícone perto do relógio (só no painel de verdade)
+        self.aviso_na_tela = None        # o aviso antes do /sts, com você jogando
+        self.avisou_bandeja = False      # já disse que o painel foi para a bandeja
+        self.versao_nova = None          # (versão, página), se houver uma no GitHub
+        self.teste = None                # a thread do "Testar configuração", com o bot desligado
+        # "Atualizar agora": None = parado; "baixando", "baixou", "falhou"
+        self.atualizacao = None
+        self.baixado = (0, 0)            # (bytes baixados, total)
+        self.ligar_depois = False        # estava ligado: o exe novo abre ligado
         sys.stdout = sys.stderr = Saida(self.fila)
 
         preferencias = _preferencias()
@@ -300,8 +329,8 @@ class Painel:
         def medida(largura, altura):
             return (min(round(largura * escala), raiz.winfo_screenwidth() - 40),
                     min(round(altura * escala), raiz.winfo_screenheight() - 80))
-        raiz.geometry("%dx%d" % medida(720, 680))
-        raiz.minsize(*medida(600, 670))
+        raiz.geometry("%dx%d" % medida(720, 720))
+        raiz.minsize(*medida(600, 710))
         raiz.protocol("WM_DELETE_WINDOW", self.fechar)
 
         # ----- em cima, sempre à vista: a situação e os botões -----
@@ -318,9 +347,12 @@ class Painel:
         self.botao_tema = ttk.Button(topo, takefocus=0, style="Discreto.TButton",
                                      command=self._trocar_tema)
         self.botao_tema.pack(side="right")
+        self.botao_pausar = ttk.Button(topo, text="Pausar", width=9, takefocus=0,
+                                       command=self.pausar)
+        self.botao_pausar.pack(side="right", padx=(0, 10))
         self.botao_desligar = ttk.Button(topo, text="Desligar", width=10, takefocus=0,
                                          command=self.desligar)
-        self.botao_desligar.pack(side="right", padx=(0, 10))
+        self.botao_desligar.pack(side="right", padx=(0, 8))
         self.botao_ligar = ttk.Button(topo, text="Ligar", width=10, takefocus=0,
                                       style="Ligar.TButton", command=self.ligar)
         self.botao_ligar.pack(side="right", padx=(0, 8))
@@ -329,6 +361,15 @@ class Painel:
         self.situacao.pack(side="left", padx=(8, 12), fill="x", expand=True)
         # um motivo de parada longo quebra em linhas, sem passar por baixo dos botões
         self.situacao.bind("<Configure>", lambda e: self._quebrar(self.situacao, e.width))
+
+        self.faixa_versao = ttk.Frame(raiz, style="Cartao.TFrame", padding=(12, 2))
+        self.texto_versao = ttk.Label(self.faixa_versao, style="CartaoTexto.TLabel")
+        self.texto_versao.pack(side="left")
+        # no exe, atualiza sozinho; pelo código (o dono), abre a página da versão
+        self.botao_versao = ttk.Button(
+            self.faixa_versao, text="Atualizar agora" if lugares.EXE else "Baixar",
+            takefocus=0, command=self.atualizar_agora)
+        self.botao_versao.pack(side="right")
 
         abas = ttk.Notebook(raiz, takefocus=0)
         abas.pack(fill="both", expand=True, padx=12, pady=(0, 12))
@@ -382,6 +423,10 @@ class Painel:
         self.ovos = ttk.Label(rendimento, justify="left", style="Fraco.TLabel")
         self.ovos.pack(fill="x", pady=(12, 0))
         self.rotulos_quebrados.append((rendimento, self.ovos, 2 * 16))
+        # quantos Magikarps as caixas de pegar ainda têm, e até quando dão
+        self.estoque = ttk.Label(rendimento, justify="left", style="Fraco.TLabel")
+        self.estoque.pack(fill="x", pady=(4, 0))
+        self.rotulos_quebrados.append((rendimento, self.estoque, 2 * 16))
         rendimento.bind("<Configure>", lambda e: self._quebrar_linhas(rendimento, e.width))
 
         # ----- aba Registro: só o que o bot escreve -----
@@ -438,6 +483,12 @@ class Painel:
         rotulo.bind("<Button-1>", self.chave_vip.trocar)
         self.dica_vip = ttk.Label(vip, style="Fraco.TLabel")
         self.dica_vip.pack(side="left", padx=(8, 0))
+        # o modo exploração: num clique, "Só vender" e "/sts enquanto você joga"; de novo,
+        # volta como estava (o que estava fica em preferencias.json)
+        self.exploracao = tk.BooleanVar(value=isinstance(preferencias.get("exploracao"), dict))
+        ttk.Checkbutton(vip, text="Modo exploração", variable=self.exploracao, takefocus=0,
+                        style="Opcao.Toolbutton",
+                        command=self._mudou_exploracao).pack(side="right")
         self.so_vender = tk.BooleanVar(value=preferencias.get("so_vender") is True)
         opcao(self.so_vender, "Só vender, sem coletar os ovos", self._mudou_so_vender)
         self.vender_100 = tk.BooleanVar(value=preferencias.get("vender_100") is True)
@@ -476,16 +527,20 @@ class Painel:
         self.janela_caixas = None
         self._mostrar_caixas()
 
-        secao("PROBLEMAS")
+        secao("CONFERIR E PROBLEMAS")
         problemas = ttk.Frame(configuracoes)
         problemas.pack(fill="x")
+        self.botao_testar = ttk.Button(problemas, text="Testar configuração", takefocus=0,
+                                       command=self.testar)
+        self.botao_testar.pack(side="left")
         self.botao_gravar = ttk.Button(problemas, text="Salvar gravação", takefocus=0,
                                        command=self.salvar_gravacao)
-        self.botao_gravar.pack(side="left")
+        self.botao_gravar.pack(side="left", padx=(8, 0))
         rotulo = ttk.Label(problemas, style="Fraco.TLabel", justify="left",
-                           text="Guarda os últimos minutos, para ver por que o bot parou.")
+                           text="Testar: o jogo, o /sts e o PC, sem vender. Gravação: os "
+                                "últimos minutos, para ver por que o bot parou.")
         rotulo.pack(side="left", padx=(10, 0), fill="x", expand=True)
-        self.rotulos_quebrados.append((configuracoes, rotulo, 2 * 16 + 150))
+        self.rotulos_quebrados.append((configuracoes, rotulo, 2 * 16 + 300))
 
         secao("ANTES DE LIGAR")
         self.lembrete = explicar(
@@ -646,7 +701,8 @@ class Painel:
                                home_pastures=self._home("home_pastures"),
                                home_pc=self._home("home_pc"),
                                caixas=self.caixas,
-                               vender_jogando=self.vender_jogando.get())
+                               vender_jogando=self.vender_jogando.get(),
+                               notificar=self.notificar)
         print(f"\n===== {time.strftime('%d/%m/%Y')} (carsex {lugares.VERSAO}) =====")
         escolhas = []
         if not self.vip.get():
@@ -692,7 +748,11 @@ class Painel:
               + f" é a /home {escolhido}")
 
     def _mudou_vender_jogando(self):
-        ligado = self.vender_jogando.get()
+        self._sair_da_exploracao()
+        self._aplicar_vender_jogando(self.vender_jogando.get())
+
+    def _aplicar_vender_jogando(self, ligado):
+        self.vender_jogando.set(ligado)
         _guardar_preferencia("vender_jogando", ligado)
         if self.bot:
             self.bot.vender_jogando = ligado
@@ -705,6 +765,36 @@ class Painel:
                   + ". Só Magikarp: os outros Pokémon do time nunca são vendidos.")
         else:
             print(f"{coletor.hora()} escolhido no painel: com você no jogo, o bot espera")
+
+    def _mudou_exploracao(self):
+        """O modo exploração: liga "Só vender" e "/sts enquanto você joga" num clique, para
+        você sair explorando; desligado, volta como estava antes."""
+        if self.exploracao.get():
+            _guardar_preferencia("exploracao", {"so_vender": self.so_vender.get(),
+                                                "vender_jogando": self.vender_jogando.get()})
+            print(f"{coletor.hora()} modo exploração: só vender e /sts enquanto você joga "
+                  "(clique de novo para voltar como estava)")
+            self._aplicar_so_vender(True)
+            self._aplicar_vender_jogando(True)
+            return
+        antes = _preferencias().get("exploracao")
+        antes = antes if isinstance(antes, dict) else {}
+        _guardar_preferencia("exploracao", None)
+        print(f"{coletor.hora()} fim do modo exploração: as opções voltam como estavam")
+        self._aplicar_so_vender(antes.get("so_vender") is True)
+        self._aplicar_vender_jogando(antes.get("vender_jogando") is True)
+
+    def trocar_exploracao(self):
+        """O item do menu do ícone: liga ou desliga o modo exploração."""
+        self.exploracao.set(not self.exploracao.get())
+        self._mudou_exploracao()
+
+    def _sair_da_exploracao(self):
+        """Mexeu à mão numa das duas opções: o modo exploração acaba, com as opções como
+        você deixou."""
+        if self.exploracao.get():
+            self.exploracao.set(False)
+            _guardar_preferencia("exploracao", None)
 
     # ----- as boxes do PC: os nomes, de quais pega e em qual guarda -----
 
@@ -869,6 +959,11 @@ class Painel:
         if marcado and not self.vip.get() and not self._confirmar_frente_do_pc():
             self.so_vender.set(False)
             return
+        self._sair_da_exploracao()
+        self._aplicar_so_vender(marcado)
+
+    def _aplicar_so_vender(self, marcado):
+        self.so_vender.set(marcado)
         self.dica_vip.configure(text=self._dica_vip())
         if self.bot:
             self.bot.so_vender = marcado
@@ -977,6 +1072,221 @@ class Painel:
 
         threading.Thread(target=salvar, name="salvar gravação", daemon=True).start()
 
+    # ----- Pausar, Testar configuração, a versão nova, a bandeja -----
+
+    def pausar(self):
+        """O botão Pausar (e Ctrl+Alt+P): o bot fica parado 15 min; de novo, retoma."""
+        if not self.rodando() or self.parar.is_set():
+            return
+        if self.bot.pausado():
+            self.bot.retomar()
+        else:
+            self.bot.pausar()
+        self.atualizar(de_novo=False)
+
+    def testando(self):
+        return self.teste is not None and self.teste.is_alive()
+
+    def testar(self):
+        """Confere a configuração e escreve o resultado no Registro. Com o bot ligado, ele
+        faz o teste na próxima volta (com você fora do Minecraft)."""
+        self.abas.select(2)  # o Registro, onde aparece o resultado
+        if self.rodando():
+            if not self.parar.is_set():
+                print(f"{coletor.hora()} o teste da configuração começa na próxima volta "
+                      "do bot, com você fora do Minecraft")
+                self.bot.pedir("testar")
+            return
+        if self.testando():
+            return
+        bot = coletor.Bot(False, respiro=self.retomar.get(), so_vender=self.so_vender.get(),
+                          vip=self.vip.get(), home_pastures=self._home("home_pastures"),
+                          home_pc=self._home("home_pc"), caixas=self.caixas)
+        self.teste = threading.Thread(target=self._testar, args=(bot,), name="teste",
+                                      daemon=True)
+        self.teste.start()
+        self.atualizar(de_novo=False)
+
+    def _testar(self, bot):
+        try:
+            bot.testar_configuracao()
+        except fundo.Desligado:
+            pass
+        except Exception:  # erro que o teste não esperava: registra
+            print(traceback.format_exc())
+        finally:
+            fundo.soltar_tudo()
+
+    def iniciar_extras(self):
+        """O ícone na bandeja, o atalho Ctrl+Alt+P, o aviso na tela e a conferência de
+        versão nova: só no painel de verdade (main), não nos testes."""
+        try:
+            self.bandeja = bandeja.Bandeja(
+                pausado=lambda: bool(self.bot and self.rodando() and self.bot.pausado()),
+                ligado=lambda: self.rodando() and not self.parar.is_set(),
+                exploracao=self.exploracao.get)
+        except Exception:
+            print(f"{coletor.hora()} sem o ícone na bandeja: {traceback.format_exc()}")
+            self.bandeja = None
+        if self.bandeja and not self.bandeja.atalho:
+            print(f"{coletor.hora()} aviso: outro programa já usa o {coletor.ATALHO_PAUSA}; "
+                  "pause pelo botão do painel ou pelo ícone perto do relógio")
+        try:
+            self.aviso_na_tela = bandeja.AvisoNaTela(self.raiz)
+        except Exception:
+            self.aviso_na_tela = None
+        self.raiz.bind("<Unmap>", self._minimizou)
+
+        def conferir_versao():
+            while True:
+                nova = bandeja.versao_nova()
+                if nova:
+                    self.versao_nova = nova
+                    return
+                time.sleep(6 * 3600)
+
+        threading.Thread(target=conferir_versao, name="versão", daemon=True).start()
+
+    def _minimizou(self, evento):
+        """Minimizado, o painel vai para a bandeja (sai da barra de tarefas)."""
+        if evento.widget is not self.raiz or not self.bandeja:
+            return
+
+        def esconder():
+            if self.raiz.state() == "iconic":
+                self.raiz.withdraw()
+                if not self.avisou_bandeja:
+                    self.avisou_bandeja = True
+                    self.bandeja.balao("O carsex continua aqui",
+                                       "Um clique no ícone abre o painel de novo.")
+
+        self.raiz.after_idle(esconder)
+
+    def notificar(self, titulo, texto):
+        """Uma notificação do Windows, saindo do ícone perto do relógio (do bot, de
+        qualquer thread). Sem o ícone (nos testes), nada."""
+        if self.bandeja:
+            self.bandeja.balao(titulo, texto)
+
+    def mostrar_painel(self):
+        self.raiz.deiconify()
+        self.raiz.state("normal")
+        self.raiz.lift()
+        self.raiz.focus_force()
+
+    def baixar_versao(self):
+        if self.versao_nova:
+            webbrowser.open(self.versao_nova[1])
+
+    def atualizar_agora(self):
+        """No exe: baixa o carsex.exe novo, desliga o bot, troca o exe e abre de novo
+        (ligado, se estava). Pelo código, abre a página da versão nova."""
+        if not self.versao_nova or self.atualizacao == "baixando":
+            return
+        if not lugares.EXE:
+            self.baixar_versao()
+            return
+        tag = self.versao_nova[0]
+        ligado = self.rodando() and not self.parar.is_set()
+        if not messagebox.askyesno(
+                TITULO, f"Atualizar para a {tag}?\n\nO bot baixa a versão nova (uns 31 MB), "
+                        "desliga, troca o carsex.exe e abre de novo"
+                        + (", já ligado." if ligado else ".")
+                        + " As vendas e as suas escolhas continuam.", parent=self.raiz):
+            return
+        self.ligar_depois = ligado
+        self.atualizacao = "baixando"
+        self.baixado = (0, 0)
+        self.botao_versao.configure(state="disabled")
+        novo = lugares.DADOS / bandeja.NOVO
+        print(f"{coletor.hora()} baixando a {tag}")
+
+        def baixar():
+            def progresso(baixado, total):
+                self.baixado = (baixado, total)
+            certo = bandeja.baixar(tag, novo, progresso)
+            self.atualizacao = "baixou" if certo else "falhou"
+
+        threading.Thread(target=baixar, name="atualizar", daemon=True).start()
+
+    def _andar_atualizacao(self, rodando):
+        """A cada 250 ms, durante o "Atualizar agora": o quanto baixou e, baixado, desliga
+        o bot e troca o exe."""
+        tag = self.versao_nova[0]
+        if self.atualizacao == "baixando":
+            baixado, total = self.baixado
+            self.texto_versao.configure(
+                text=f"Baixando a {tag}: {baixado / 1e6:.0f}"
+                     + (f" de {total / 1e6:.0f} MB" if total else " MB"))
+        elif self.atualizacao == "falhou":
+            self.atualizacao = None
+            print(f"{coletor.hora()} não consegui baixar a {tag}: tente de novo daqui a pouco")
+            self.texto_versao.configure(text=f"Não consegui baixar a {tag}. Tente de novo.")
+            self.botao_versao.configure(state="normal")
+        elif self.atualizacao == "baixou":
+            if rodando:
+                self.texto_versao.configure(text=f"Baixei a {tag}: desligando o bot...")
+                self.desligar()
+                return
+            self.atualizacao = "trocando"
+            print(f"{coletor.hora()} baixei a {tag}: o painel fecha e abre de novo atualizado")
+            bandeja.trocar_pelo_novo(lugares.DADOS / bandeja.NOVO, self.ligar_depois)
+            self.fechando = True
+
+    def _extras(self, rodando):
+        """A cada 250 ms: os pedidos do ícone e do atalho, o aviso na tela, a dica do ícone
+        e a faixa da versão nova."""
+        if self.bandeja:
+            while not self.bandeja.pedidos.empty():
+                pedido = self.bandeja.pedidos.get()
+                if pedido == "abrir":
+                    self.mostrar_painel()
+                elif pedido == "pausar":
+                    self.pausar()
+                elif pedido == "exploracao":
+                    self.trocar_exploracao()
+                elif pedido == "fechar":
+                    self.mostrar_painel()
+                    self.fechar()
+            dica = f"{TITULO}: {self.situacao.cget('text')}"
+            if rodando and not self.parar.is_set():
+                falta = self.bot.proxima_venda() - time.time()
+                if falta > 0:
+                    dica += f"\nPróxima venda em {int(falta // 60)}:{int(falta % 60):02d}"
+            self.bandeja.dica(dica)
+        if self.aviso_na_tela:
+            aviso = self.bot.aviso if rodando and self.bot else None
+            if aviso:
+                self.aviso_na_tela.mostrar(*aviso, fundo._janela())
+            else:
+                self.aviso_na_tela.esconder()
+        if self.atualizacao:
+            self._andar_atualizacao(rodando)
+        if self.versao_nova and not self.faixa_versao.winfo_ismapped():
+            self.texto_versao.configure(
+                text=f"Versão nova disponível: {self.versao_nova[0]} (esta é a "
+                     f"{lugares.VERSAO})")
+            self.faixa_versao.pack(fill="x", padx=12, pady=(0, 8), before=self.abas)
+
+    def _texto_estoque(self):
+        """Quantos Magikarps as caixas de pegar têm (da última vez que o bot as viu) e
+        até quando dão, a 1 venda a cada 2:05."""
+        ativas = self.caixas.ativas
+        contadas = {c: pc.estoque[c] for c in ativas if c in pc.estoque}
+        if not contadas:
+            return "Magikarps nas caixas: conto quando o bot abrir o PC."
+        total = sum(contadas.values())
+        if not total and len(contadas) == len(ativas):
+            return ("Nas caixas: acabaram os Magikarps para vender. Encha as caixas de "
+                    "pegar (" + self.caixas.descricao() + ").")
+        segundos = total * vendedor.ESPERA_VENDA
+        fim = time.localtime(time.time() + segundos)
+        quando = time.strftime("%H:%M" if segundos < 20 * 3600 else "%d/%m, %H:%M", fim)
+        horas, minutos = divmod(round(segundos / 60), 60)
+        duracao = f"{horas} h {minutos:02d} min" if horas else f"{minutos} min"
+        return (f"Nas caixas: {'pelo menos' if len(contadas) < len(ativas) else 'uns'} "
+                f"{total} Magikarps para vender, até umas {quando} ({duracao} de vendas).")
+
     def desligar(self):
         if self.rodando() and not self.parar.is_set():
             self.parar.set()
@@ -989,6 +1299,8 @@ class Painel:
         if self.rodando():
             self.desligar()
         else:
+            if self.bandeja:
+                self.bandeja.fechar()
             self.raiz.destroy()
 
     # ----- tela -----
@@ -1011,15 +1323,24 @@ class Painel:
         self.bolinha.itemconfigure(self.ponto, fill=self.cor(cor))
         self.situacao.configure(
             text=texto, foreground=self.cor("vermelho" if cor == "vermelho" else "texto"))
-        self.botao_ligar.configure(state="disabled" if rodando else "normal")
+        testando = self.testando()
+        self.botao_ligar.configure(state="disabled" if rodando or testando else "normal")
         self.botao_desligar.configure(
             state="normal" if rodando and not self.parar.is_set() else "disabled")
+        self.botao_pausar.configure(
+            text="Retomar" if rodando and self.bot.pausado() else "Pausar",
+            state="normal" if rodando and not self.parar.is_set() else "disabled")
+        self.botao_testar.configure(state="disabled" if testando else "normal")
         self._mostrar_ganhos(rodando)
+        self.estoque.configure(text=self._texto_estoque())
+        self._extras(rodando)
         if not de_novo:
             return
 
         if self.fechando and (not rodando or time.time() - self.pediu_em > 60):
             fundo.soltar_tudo()
+            if self.bandeja:
+                self.bandeja.fechar()
             self.raiz.destroy()
             return
         self.raiz.after(250, self.atualizar)
@@ -1214,6 +1535,11 @@ def verificar(arquivo):
 
 
 def main():
+    if "--instalar" in sys.argv[1:]:
+        # o exe novo, aberto pelo "Atualizar agora": troca o antigo e o abre de novo
+        i = sys.argv.index("--instalar")
+        bandeja.instalar(sys.argv[i + 1], sys.argv[i + 2], "--ligar" in sys.argv[1:])
+        return
     ctypes.windll.user32.SetProcessDPIAware()  # as posições do bot são em pixels reais
     if "--verificar" in sys.argv[1:]:
         # antes da trava de "já aberto": o painel de verdade pode estar aberto
@@ -1234,11 +1560,14 @@ def main():
     minimizado = "--minimizado" in sys.argv[1:]
     if _ja_aberto(trazer=not minimizado):
         return
+    if lugares.EXE:
+        bandeja.apagar_o_novo(lugares.DADOS)  # o que sobrou de uma atualização
     anterior = _user32.GetForegroundWindow()  # quem tinha o foco antes do painel aparecer
     raiz = tk.Tk()
     painel = Painel(raiz)
+    painel.iniciar_extras()
     if minimizado:
-        _abrir_minimizado(raiz, anterior)
+        _abrir_minimizado(raiz, anterior, na_bandeja=painel.bandeja is not None)
     if "--ligar" in sys.argv[1:]:
         raiz.after(500, painel.ligar)
     raiz.mainloop()
