@@ -3,6 +3,19 @@
 As versões que vão para quem usa o bot. A v1 e a v2 foram mandadas em zip; a partir da
 v3, ficam nas [releases do GitHub](https://github.com/SamuelcCouto/botmine/releases).
 
+## v5.1 (20/12/2026)
+
+- **/sts enquanto você joga:** uma caixinha nova nas Configurações. Marcada, o bot
+  segue vendendo no /sts a cada 2:05 mesmo com você jogando, para você explorar sem
+  esquecer a venda. Ele espera uma pausa sua (1,5 s sem tecla nem clique), com nenhum
+  menu e nenhum chat aberto, e só então abre o /sts. Com VIP, depois da venda traz
+  outro Magikarp pelo /pc; sem VIP, vende os Magikarps que estão no time e, quando
+  acabam, para e aguarda novos (confere de novo a cada 5 min). Com você jogando, ele
+  não coleta os ovos, não anda e não usa o /home.
+- **Só Magikarp:** as regras de venda são as mesmas de sempre. Os Pokémon que você
+  pega explorando nunca são vendidos, nem o slot 1, shiny, HA ou o que o bot não
+  conseguiu ler. Antes de cada venda, ele lê a dica de novo na tela de confirmação.
+
 ## v5 (19/12/2026)
 
 O PC com o jogo em português, o HA, as caixas com o seu nome, o "só vender" sem VIP e

@@ -442,6 +442,10 @@ class Painel:
         opcao(self.so_vender, "Só vender, sem coletar os ovos", self._mudou_so_vender)
         self.vender_100 = tk.BooleanVar(value=preferencias.get("vender_100") is True)
         opcao(self.vender_100, "Vender também os Magikarps 100%", self._mudou_vender_100)
+        # o /sts enquanto você joga: vende com você no jogo (só Magikarp, como sempre)
+        self.vender_jogando = tk.BooleanVar(value=preferencias.get("vender_jogando") is True)
+        opcao(self.vender_jogando, "/sts enquanto você joga (vende só Magikarp)",
+              self._mudou_vender_jogando)
 
         secao("HOMES (O NOME DE CADA UMA)")
         homes = ttk.Frame(configuracoes)
@@ -641,7 +645,8 @@ class Painel:
                                vip=self.vip.get(),
                                home_pastures=self._home("home_pastures"),
                                home_pc=self._home("home_pc"),
-                               caixas=self.caixas)
+                               caixas=self.caixas,
+                               vender_jogando=self.vender_jogando.get())
         print(f"\n===== {time.strftime('%d/%m/%Y')} (carsex {lugares.VERSAO}) =====")
         escolhas = []
         if not self.vip.get():
@@ -656,6 +661,8 @@ class Painel:
             escolhas.append("só vender, sem coletar")
         if self.vender_100.get():
             escolhas.append("vender também os 100%")
+        if self.vender_jogando.get():
+            escolhas.append("/sts enquanto você joga")
         if escolhas:
             print("escolhido no painel: " + "; ".join(escolhas))
         self.linha = threading.Thread(target=self._rodar, name="bot", daemon=True)
@@ -683,6 +690,21 @@ class Painel:
         print(f"{coletor.hora()} escolhido no painel: a home de frente para "
               + ("as pastures" if chave == "home_pastures" else "o PC")
               + f" é a /home {escolhido}")
+
+    def _mudou_vender_jogando(self):
+        ligado = self.vender_jogando.get()
+        _guardar_preferencia("vender_jogando", ligado)
+        if self.bot:
+            self.bot.vender_jogando = ligado
+            self.bot.proxima_com_voce = 0.0
+        if ligado:
+            print(f"{coletor.hora()} escolhido no painel: /sts enquanto você joga. Numa "
+                  "pausa sua, sem menu nem chat aberto, o bot vende um Magikarp a cada 2:05 "
+                  + ("e traz outros pelo /pc" if self.vip.get() else
+                     "(sem VIP, só os do time: quando acabarem, ele aguarda)")
+                  + ". Só Magikarp: os outros Pokémon do time nunca são vendidos.")
+        else:
+            print(f"{coletor.hora()} escolhido no painel: com você no jogo, o bot espera")
 
     # ----- as boxes do PC: os nomes, de quais pega e em qual guarda -----
 

@@ -23,6 +23,15 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
   pedida pelo dono na v4).
 - O bot fala com o jogo só por mensagens de janela (PostMessage) e lê a imagem por
   PrintWindow. Não usa o mouse nem o teclado de verdade: o dono usa o PC ao mesmo tempo.
+- Com o jogador no Minecraft, o bot espera. A exceção é a opção "/sts enquanto você
+  joga" (começa desmarcada; pedida pelo dono na v5.1, que esquecia o `/sts` explorando):
+  na hora da venda, numa pausa dele (1,5 s sem tecla nem botão do mouse), com a mira à
+  vista e sem chat aberto, o bot abre o `/sts` e vende. Com VIP, traz outro Magikarp
+  pelo `/pc`; sem VIP, vende os do time e, quando acabam, aguarda novos (confere a cada
+  5 min). Nada de `/carteira`, coleta, andar ou `/home` com ele jogando, e o bot só
+  fecha os menus que ele mesmo abriu (nunca a pausa ou um menu do jogador). SÓ
+  MAGIKARP: os Pokémon da exploração nunca são vendidos (as regras de venda são as de
+  sempre, e o `/sts` que não abre por uma tecla dele não conta para parar o bot).
 - Nada que disfarce o bot de jogador humano.
 - Os que ficam no time (100% com a opção desmarcada, shiny, HA): com o time cheio deles,
   o bot os leva para a caixa de guardar escolhida no painel e traz outros (pedido do
@@ -83,7 +92,8 @@ jogo se comporta, coordenadas e o que já foi testado: `FLUXO.md`.
     sem escolher, 1 min): o tempo sem você no jogo (e depois de Ligar) até o bot mexer
     nele. A chave "VIP". "Só vender, sem coletar os ovos": não coleta, não anda, não usa
     o `/home breed`; vende e traz das Box 1 a 3 pelo `/pc` ou, sem VIP, pelo PC da
-    frente (e o `/home pc`). "Vender também os Magikarps 100%". Homes: os nomes da de
+    frente (e o `/home pc`). "Vender também os Magikarps 100%". "/sts enquanto você
+    joga": vende com o jogador no jogo (veja as regras). Homes: os nomes da de
     frente para as pastures e da de frente para o PC. "Nomear boxes", que abre a janela
     das 50 caixas: nome no jogo, pegar e guardar. E "Salvar gravação", que guarda o
     que houve nos últimos minutos.
@@ -175,7 +185,8 @@ Na pasta do bot:
   foco de quem está usando o PC), inclusive o `/carteira` como primeiro comando (com a
   resposta de verdade), a contagem da próxima venda e o `/sts` desativado, o tempo
   para voltar a agir, "só vender", "vender os 100%" e a chave VIP trocados com o bot
-  ligado, o aviso do "só vender" sem VIP (confirmado e cancelado), os nomes das homes, "Nomear boxes" (o
+  ligado, o "/sts enquanto você joga" marcado e desmarcado, o aviso do "só vender" sem
+  VIP (confirmado e cancelado), os nomes das homes, "Nomear boxes" (o
   que a janela recusa e o que vale no bot ligado) e o tema escuro.
 - `python testes\teste_telas.py`: outras telas e escalas de interface, com imagens do jogo
   redesenhadas (também a caixa pelo título e os espaços vazios do PC), a dica com o HA, e a mensagem do `/sts` desativado no chat, desenhada como o jogo desenha
@@ -190,7 +201,10 @@ Na pasta do bot:
   carregando), fora das pastures (o `/home breed` na hora e depois de cada venda, sem
   spammar, e o servidor que demora a teleportar depois de reiniciar), o ninho vazio de
   perto, a caixa-preta e o laço (o `/carteira` primeiro, o "só vender" e a olhada a
-  cada 5 s), com um jogo de mentira.
+  cada 5 s), com um jogo de mentira; e o "/sts enquanto você joga": só numa pausa sua,
+  sem menu nem chat aberto (o chat desenhado é reconhecido e nenhuma imagem real é
+  confundida), com VIP o `/pc`, sem VIP a espera por novos Magikarps, o `/sts` que não
+  abre sem contar para parar e o `limpar_tela` que não aperta Esc fora dos menus do bot.
 - `python testes\teste_pc.py`: a busca das caixas (fora de ordem, faltando, 53
   passadas, o PC aberto na última caixa, a Box 48 dando a volta, caixas com nome e o
   título "Magikarp 100" de um print do jogo), guardar os que ficam (a caixa cheia, o

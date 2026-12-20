@@ -131,6 +131,17 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
   minuto, dá para dar uma olhada rápida em outra janela e voltar sem o bot mexer no seu
   jogo; com um tempo curto, ele volta a render mais cedo, mas pode fechar um menu que
   você deixou aberto ou estar com o /sts aberto quando você voltar.
+- VENDER ENQUANTO VOCÊ JOGA: marque "/sts enquanto você joga" nas Configurações para o
+  bot seguir vendendo com você no jogo (para explorar sem esquecer o /sts a cada 2
+  minutos). Na hora da venda, ele espera você ficar 1,5 s sem apertar tecla nem
+  clicar, com nenhum menu e nenhum chat aberto, e então abre o /sts e vende. Se você
+  apertar uma tecla bem nessa hora, ele tenta de novo logo depois.
+    Com VIP: depois da venda, traz outro Magikarp pelo /pc, como sempre.
+    Sem VIP: vende os Magikarps que já estão no time. Quando eles acabam, para e
+      aguarda novos (confere de novo a cada 5 minutos).
+  SÓ MAGIKARP: os Pokémon que você pega explorando NUNCA são vendidos, nem o slot 1,
+  shiny, HA ou o que o bot não conseguiu ler. Com você jogando, ele não coleta os ovos,
+  não anda e não usa o /home.
 - As outras Configurações:
     VIP: ligada (como começa), o PC abre pelo /pc; desligada, pelo PC ao lado das
       pastures (veja "O PC", no item 2).
@@ -148,6 +159,8 @@ ponha o "carsex.exe" na pasta dele e apague o "Bot das pastures.exe".
     Vender também os Magikarps 100%: desmarcada (como começa), os 100% ficam no time
       (e vão para a caixa de guardar, se houver uma). Shiny, HA e o slot 1 nunca são
       vendidos.
+    /sts enquanto você joga: desmarcada (como começa), com você no jogo o bot espera;
+      marcada, ele segue vendendo (veja "VENDER ENQUANTO VOCÊ JOGA").
 - Se você mexer o mouse dentro do jogo, a câmera gira: deixe o personagem de frente
   para as pastures de novo antes de sair.
 - Com o jogo atrás de outra janela, passar o mouse por cima dele leva junto o cursor

@@ -36,6 +36,14 @@ O Pokémon do slot 1 do time, shiny e qualquer Pokémon cuja dica ele não consi
 Magikarp com IVs 100%, só se você marcar "Vender também os Magikarps 100%" nas
 Configurações do painel. Venda não tem volta.
 
+## Vender enquanto você joga
+
+Marque "/sts enquanto você joga" nas Configurações: o bot vende no `/sts` a cada 2:05
+mesmo com você no jogo, numa pausa sua (sem tecla nem clique), sem menu nem chat
+aberto. Com VIP, traz outro Magikarp pelo `/pc`; sem VIP, vende os que estão no time e
+depois aguarda novos. Só Magikarp: os Pokémon que você pega explorando nunca são
+vendidos.
+
 ## Sem VIP
 
 O bot abre o PC com o `/pc`, que no servidor é do VIP. Sem VIP, desligue a chave "VIP"

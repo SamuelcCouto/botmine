@@ -7,6 +7,11 @@ não abrir, pelo PC ao lado das pastures); sem VIP, direto pelo PC ao lado das p
 Nunca vende o slot 1 (Litwick), shiny nem HA; 100%, só com a opção marcada no painel.
 Com o time cheio dos que ficam (100%, shiny, HA), guarda-os na caixa de guardar escolhida
 no painel e traz outros.
+Com a opção "/sts enquanto joga" do painel, segue vendendo com você no jogo: numa pausa
+sua (1,5 s sem teclado e mouse), sem menu nem chat aberto, abre o /sts na hora da venda
+e vende um Magikarp; com VIP, traz outros pelo /pc. Sem VIP, vende os do time e, quando
+acabam, aguarda (confere a cada 5 min). Só Magikarp: os outros Pokémon do time (os da
+sua exploração) nunca são vendidos, nem o slot 1, shiny, HA ou o que não deu para ler.
 Com a opção "só vender" do painel, não coleta nem anda: só vende e traz das caixas
 pelo /pc ou, sem VIP, pelo PC que está na frente do personagem (parado de frente para
 ele); se esse PC não abrir (o servidor mandou para o spawn?), usa o /home pc (a home
@@ -94,6 +99,11 @@ TENTATIVAS_NO_PC = 2
 # sem conseguir trocar os Magikarps que ficam (a caixa de guardar cheia?), tenta de novo depois
 # deste tanto de segundos, e não a cada venda
 GUARDAR_DE_NOVO = 10 * 60
+# o /sts enquanto você joga: quantos segundos sem você mexer no teclado e no mouse antes
+# de o bot abrir o /sts (para não digitar no meio das suas teclas)
+PAUSA_SUA = 1.5
+SEM_MAGIKARP_JOGANDO = 5 * 60  # sem Magikarp para vender: confere de novo depois disto
+FALHAS_JOGANDO = 3  # o /sts que não abre seguidas vezes com você jogando: espera 3 min
 SEM_OVO_SUSPEITO = 20 * 60   # sem ovo por 20 min (o normal é 2 a 5): talvez não sejam elas
 # vendo ovo, mas sem pegar nenhum por 20 min: talvez a câmera tenha virado e o bot
 # confunda outra coisa com os ninhos. O /home breed põe o personagem no lugar marcado
@@ -167,10 +177,14 @@ def guardar(imagem, nome):
         pass  # é só para depurar: não vale parar o bot
 
 
+# com você no jogo (o /sts enquanto joga), o bot só fecha os menus que ele abre
+fundo.menu_do_bot = lambda imagem: bool(vendedor.tela_sts(imagem) or pc.aberto(imagem))
+
+
 class Bot:
     def __init__(self, vender_de_verdade=False, parar=None, respiro=RESPIRO,
                  vender_100=False, so_vender=False, vip=True, home_pastures=HOME_PASTURES,
-                 home_pc=HOME_PC, caixas=None):
+                 home_pc=HOME_PC, caixas=None, vender_jogando=False):
         self.parar = parar or threading.Event()  # o botão Desligar do painel
         # segundos sem você no Minecraft (e depois de ligar) até o bot mexer nele; o
         # painel muda
@@ -185,6 +199,12 @@ class Bot:
         # as caixas do PC: os nomes, de quais pega os Magikarps e em qual guarda os que
         # ficam (o painel muda)
         self.caixas = caixas or pc.Caixas()
+        # o /sts enquanto você joga (o painel muda): vende com você no jogo
+        self.vender_jogando = vender_jogando
+        self.com_voce = False  # agora mesmo, agindo com você no jogo
+        self.proxima_com_voce = 0.0  # sem Magikarp ou com o /sts falhando: a próxima
+        self.falhas_com_voce = 0  # vezes seguidas em que o /sts não abriu com você jogando
+        self.aguardando_magikarps = False  # já avisou que acabaram os Magikarps
         self.guardar_depois = 0.0  # a caixa de guardar falhou: tenta de novo a partir daqui
         self.avisou_time_cheio = False  # já avisou que o time só tem os que ficam
         self.ultima_ida_ao_pc = 0.0  # o último /home pc (só vender, sem VIP)
@@ -705,6 +725,16 @@ class Bot:
         (e sem nunca ter aberto), não tenta mais o /pc nesta ligada (ligar o VIP de novo
         no painel faz tentar outra vez).
         """
+        if self.com_voce:
+            # você jogando: só o /pc (com VIP), sem andar nem clicar no mundo
+            if not self.vip:
+                return None
+            imagem = pc.abrir_pelo_comando()
+            if imagem is None:
+                print("  o /pc não abriu")
+                if not fundo.limpar_tela():
+                    raise fundo.Parada(fundo.MENU_PRESO)
+            return imagem
         if self.vip and self.comando_pc is not False:
             imagem = pc.abrir_pelo_comando()
             if imagem is not None:
@@ -883,7 +913,7 @@ class Bot:
             self.vendedor.proxima = min(self.vendedor.proxima, agora)
             self.proxima_coleta = self.proximo_olhar = self.proxima_carteira = 0.0
             self.jogou_em = self.esperar_desde = 0.0
-            self.ultima_volta = self.ultima_ida_ao_pc = 0.0
+            self.ultima_volta = self.ultima_ida_ao_pc = self.proxima_com_voce = 0.0
             self.voltar_agora = self.ida_ao_pc_agora = True
             self.vazio_de_perto.clear()
             print("  zerei as esperas: venda, coleta, olhada, carteira, homes e o tempo "
@@ -898,6 +928,10 @@ class Bot:
         self.estado = "vendendo no /sts"
         print(hora(), "abrindo o /sts")
         motivo = self.vendedor.tentar()
+        if self.vendedor.vendeu:
+            # há Magikarps de novo: com você jogando, o /sts volta a cada 2:05
+            self.aguardando_magikarps = False
+            self.proxima_com_voce = 0.0
         if not motivo and self.vendedor.tem_vaga:
             self.estado = f"trazendo Magikarps das caixas {self.caixas.descricao()}"
             self.reabastecer()
@@ -909,6 +943,100 @@ class Bot:
                 and not self.so_vender and self.tentar_voltar()):
             self.proxima_coleta = 0.0  # de volta: coleta já
         return motivo
+
+    def vender_com_voce(self):
+        """O /sts enquanto você joga (a opção do painel). Só na hora da venda e numa pausa
+        sua (PAUSA_SUA sem teclado e mouse), com o jogo sem menu nem chat aberto: o bot
+        não digita no meio das suas teclas nem num chat que você está escrevendo.
+
+        Vende só Magikarp, pelas mesmas regras de sempre (regras.py): os outros Pokémon do
+        time, os da sua exploração, nunca. Com VIP, traz outros Magikarps pelo /pc (e
+        guarda os que ficam na caixa de guardar); sem VIP, vende os que estão no time e,
+        quando acabam, aguarda: confere de novo a cada SEM_MAGIKARP_JOGANDO. Devolve o
+        motivo se o bot precisar parar."""
+        v = self.vendedor
+        agora = time.time()
+        if agora < max(self.proxima_com_voce, v.proxima, v.liberada()):
+            return None
+        if fundo.parado_ha() < PAUSA_SUA:
+            return None
+        with fundo.mesmo_com_voce():
+            imagem = fundo.ver()
+            if (not visao.mira_visivel(imagem) or visao.chat_aberto(imagem)
+                    or visao.qual_tela(imagem) or fundo.parado_ha() < PAUSA_SUA):
+                return None  # um menu, o chat, a pausa ou você mexendo: espera
+            self.com_voce = True
+            try:
+                return self._vender_com_voce()
+            except (fundo.Indisponivel, fundo.Desligado):
+                self._fechar_o_que_abri()
+                raise
+            finally:
+                self.com_voce = False
+
+    def _vender_com_voce(self):
+        v = self.vendedor
+        self.estado = "vendendo no /sts enquanto você joga"
+        print(hora(), "abrindo o /sts enquanto você joga")
+        falhas = v.falhas
+        motivo = v.tentar()
+        if v.falhas > falhas:
+            # o /sts não abriu (uma tecla sua no meio, por exemplo): não conta para parar
+            v.falhas = falhas
+            self.falhas_com_voce += 1
+            if self.falhas_com_voce >= FALHAS_JOGANDO:
+                self.falhas_com_voce = 0
+                self.proxima_com_voce = time.time() + vendedor.TENTAR_DE_NOVO
+                print(f"  o /sts não abriu {FALHAS_JOGANDO} vezes com você jogando: tento de "
+                      f"novo às {time.strftime('%H:%M:%S', time.localtime(self.proxima_com_voce))}")
+            return motivo
+        if motivo:
+            return motivo
+        self.falhas_com_voce = 0
+        trazidos = None
+        if self.vip and v.tem_vaga:
+            self.estado = f"trazendo Magikarps das caixas {self.caixas.descricao()} (/pc)"
+            trazidos = self.reabastecer()
+        elif self.vip and v.bloqueado:
+            self.time_cheio()
+        if v.vendeu or trazidos:
+            self.aguardando_magikarps = False
+            return None
+        # nada para vender no time (e nada trazido do PC): aguarda novos Magikarps
+        self.proxima_com_voce = time.time() + SEM_MAGIKARP_JOGANDO
+        if not self.aguardando_magikarps:
+            self.aguardando_magikarps = True
+            print("  não há Magikarp para vender no time" + (
+                "" if self.vip else " (sem VIP, não trago do PC com você jogando)")
+                + f": aguardo novos Magikarps e confiro de novo a cada "
+                  f"{SEM_MAGIKARP_JOGANDO // 60} min")
+        return None
+
+    def _fechar_o_que_abri(self):
+        """Interrompido com você no jogo: fecha o /sts ou o PC que o bot abriu (um menu
+        seu, ele não fecha)."""
+        try:
+            with fundo.mesmo_com_voce():
+                imagem = fundo.ver()
+                if vendedor.tela_sts(imagem) or pc.aberto(imagem):
+                    fundo.tecla("esc")
+        except (fundo.Indisponivel, fundo.Parada, OSError):
+            pass
+
+    def jogando(self):
+        """Uma volta do laço com você no jogo e o "/sts enquanto joga" ligado. Devolve o
+        motivo se o bot precisar parar."""
+        self.no_meio = True
+        try:
+            return self.vender_com_voce()
+        except fundo.Indisponivel as erro:
+            print(f"  interrompido: {erro}")
+            fundo.soltar_tudo()
+            return None
+        except fundo.Parada as erro:
+            return str(erro)
+        finally:
+            self.no_meio = False
 
     def avisar_proxima_venda(self):
         quando = self.proxima_venda()
@@ -1025,6 +1153,15 @@ class Bot:
                 motivo = fundo.motivo_para_esperar()
                 if motivo == fundo.EM_USO:
                     self.jogou_em = time.time()
+                    if self.vender_jogando and not self.pedidos:
+                        parar = self.jogando()
+                        if parar:
+                            self._parou(parar)
+                            break
+                        if self.vender_jogando:
+                            motivo = ("você está jogando: aguardando novos Magikarps no time"
+                                      if self.aguardando_magikarps else
+                                      "você está jogando: o /sts segue a cada 2:05")
                 elif (not motivo and not self.pedidos
                       and time.time() - max(self.jogou_em, self.esperar_desde) < self.respiro):
                     motivo = (saiu_ha_pouco(self.respiro) if self.jogou_em > self.esperar_desde

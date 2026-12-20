@@ -13,6 +13,7 @@ import time
 import fundo
 import lugares
 import tela
+import visao
 from leitor import ler_dica, no_chat
 from regras import motivo_para_ficar, pode_vender
 
@@ -383,8 +384,9 @@ class Vendedor:
                 if not fundo.limpar_tela():
                     return fundo.MENU_PRESO
                 return None
-            fundo.tecla("esc")  # se o chat ficou aberto, fecha
-            time.sleep(0.7)
+            if not fundo.com_voce() or visao.chat_aberto(imagem):
+                fundo.tecla("esc")  # se o chat ficou aberto, fecha
+                time.sleep(0.7)
             fundo.limpar_tela()
             self.falhas += 1
             print(f"  o /sts não abriu ({self.falhas}ª vez seguida)")

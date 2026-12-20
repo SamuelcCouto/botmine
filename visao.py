@@ -152,6 +152,36 @@ def qual_tela(imagem):
     return None
 
 
+def chat_aberto(imagem):
+    """True se o campo de escrever do chat está aberto (você escrevendo, por exemplo).
+
+    O jogo pinta uma faixa de preto meio transparente no pé da tela, de 2 a 14 pixels de
+    interface acima da borda de baixo, de ponta a ponta (2 de margem de cada lado): na
+    borda de cima dela, cada pixel fica com a metade do brilho do que está logo acima.
+    Sem o chat, isso não acontece ao longo da tela toda: nas imagens reais sem o chat
+    (mais de mil, da caixa-preta), a borda bate em no máximo 9% dos pontos; com ele, em
+    68% ou mais (a imagem reduzida borra a borda). Vale a de cima ou a de baixo."""
+    largura, altura = imagem.size
+    t = tela.medidas(largura, altura)
+    e = t.escala
+    cima, baixo = (t.gui[1] - 14) * e, (t.gui[1] - 2) * e
+    if cima < 1 or baixo >= altura:
+        return False
+    px = imagem.load()
+
+    def borda(y_claro, y_escuro):
+        bate = contados = 0
+        for x in range(2 * e + 2, (t.gui[0] - 2) * e - 2, max(3, largura // 160)):
+            claro, escuro = px[x, y_claro][:3], px[x, y_escuro][:3]
+            if max(claro) < 40:
+                continue  # escuro demais para ver a metade
+            contados += 1
+            bate += all(abs(b - a * 0.5) <= max(6, a * 0.08) for a, b in zip(claro, escuro))
+        return contados >= 30 and bate >= 0.5 * contados
+
+    return borda(cima - 1, cima) or borda(baixo, baixo - 1)
+
+
 def imagem_vazia(imagem):
     """True se a imagem tem uma cor só (preta, por exemplo): não é o jogo."""
     amostra = imagem.convert("L").resize((64, 32), Image.NEAREST)

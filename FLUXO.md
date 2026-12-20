@@ -462,6 +462,37 @@
   de cada tema ficam em `painel.TEMAS`; a barra de título fica escura pelo
   `DwmSetWindowAttribute` (atributo 20).
 
+## O /sts enquanto você joga (20/12/2026, v5.1)
+
+O dono, explorando, esquecia o `/sts` a cada 2 min: com a opção marcada, o bot vende com
+ele no jogo. Como funciona (`coletor.vender_com_voce`):
+
+- Só na hora da venda (`vendedor.proxima` e `liberada()`, sem a antecedência: o `/sts`
+  não fica aberto esperando) e numa pausa do jogador: `fundo.parado_ha()` lê o
+  `GetLastInputInfo` (as mensagens do bot não contam) e dá 0 com um botão do mouse
+  apertado (quebrando um bloco). Segurar uma tecla repete a entrada, então andar também
+  conta como mexendo. Pausa de 1,5 s (`PAUSA_SUA`).
+- A imagem precisa estar sem menu (a mira à vista), sem a pausa e sem o chat aberto
+  (`visao.chat_aberto`). O campo do chat é uma faixa de preto pela metade de 2 a 14 px de
+  interface acima do pé da tela, de ponta a ponta: na borda de cima (ou de baixo) cada
+  pixel fica com metade do brilho do vizinho. Nas 1.109 imagens da caixa-preta e nas
+  139 do amigo, a borda bate em no máximo 9% dos pontos; desenhada, em 68% ou mais
+  (reduzida, a imagem borra a borda). Vale 50%.
+- `fundo.mesmo_com_voce()` deixa o bot agir com o jogo em foco só dentro do `with`. Ali,
+  `limpar_tela` não aperta Esc fora do `/sts` e do PC (`fundo.menu_do_bot`, que o
+  coletor preenche): sem a mira num fundo cinza, o Esc abriria a pausa do jogador. A
+  pausa aberta, com ele no jogo, é dele: o bot espera.
+- O `/sts` que não abre (uma tecla do jogador no meio do "/sts") não conta para as 5
+  falhas que param o bot; depois de 3 seguidas, espera 3 min.
+- Com VIP, a venda traz outro pelo `/pc` (só o `/pc`: nada de andar até o PC ao lado).
+  Sem VIP, nada de PC: sem Magikarp para vender, aguarda e confere de novo a cada 5 min
+  (`SEM_MAGIKARP_JOGANDO`), ou na hora em que uma venda com ele fora do jogo der certo.
+- Só Magikarp, pelas regras de sempre: um Pokémon da exploração é "não reconhecido" na
+  dica e fica no time. O time cheio deles não tem vaga: nada vendido nem trazido.
+- Interrompido no meio (o jogador mexeu o mouse no `/sts`, por exemplo), fecha o `/sts`
+  ou o PC que abriu.
+- Não testado no jogo de verdade até 20/12/2026.
+
 ## O HA, as caixas pelo nome e a caixa de guardar (20/12/2026, v5)
 
 - O HA (habilidade oculta) está na dica do /sts, numa linha "HA: Não" em verde escuro

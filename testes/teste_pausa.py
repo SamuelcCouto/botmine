@@ -17,6 +17,12 @@
 5. O laço: o /carteira primeiro, o só vender, a olhada a cada 5 s que começa uma
    rodada ao ver ovo, e, fora das pastures, um /home por venda até voltar (depois de
    reiniciar, o /home demora a funcionar), sem nunca parar por isso.
+6. O /sts enquanto você joga: só com a opção marcada, numa pausa sua (sem tecla nem
+   clique), sem menu nem chat aberto; com VIP, traz Magikarps pelo /pc; sem VIP, sem
+   Magikarp para vender, aguarda e confere de novo de 5 em 5 min. Nunca o /carteira, a
+   coleta nem o /home. O /sts que não abre (uma tecla sua no meio) não conta para parar
+   o bot. O chat aberto (desenhado) é reconhecido, e nenhuma imagem real é confundida.
+   Com você no jogo, limpar_tela não aperta Esc fora dos menus do bot.
 
 Rode na pasta do bot: python testes\\teste_pausa.py
 """
@@ -599,6 +605,152 @@ confere(homes <= 4 / 1.5 + 1 and vendas >= 3 * homes and bot.motivo_parada is No
         f"o /sts tentando de novo a cada instante: no máximo um /home a cada 1,5 s ({homes} "
         f"/home, {vendas} tentativas de venda), e o bot nunca para por estar fora "
         f"({bot.estado!r})")
+
+
+# ----- 6. o /sts enquanto você joga -----
+
+print("6. o /sts enquanto você joga")
+
+
+def com_faixa_do_chat(imagem):
+    """A imagem com o campo do chat aberto, como o jogo desenha: preto pela metade."""
+    imagem = imagem.copy()
+    t = tela.medidas(*imagem.size)
+    e = t.escala
+    px = imagem.load()
+    for y in range((t.gui[1] - 14) * e, (t.gui[1] - 2) * e):
+        for x in range(2 * e, (t.gui[0] - 2) * e):
+            r, g, b = px[x, y][:3]
+            px[x, y] = (r * 127 // 255, g * 127 // 255, b * 127 // 255)
+    return imagem
+
+
+reais = sorted((PASTA / "testes" / "amostras").glob("*.png")) + sorted(PASTA.glob("amostra_*.png"))
+confundidas = [p.name for p in reais if visao.chat_aberto(Image.open(p).convert("RGB"))]
+confere(not confundidas, f"nenhuma das {len(reais)} imagens reais tem o chat aberto "
+        f"({confundidas})")
+mundo_real = Image.open(PASTA / "amostra_mundo.png").convert("RGB")
+desenhos = []
+for largura, altura in ((1920, 1009), (1366, 705), (2560, 1369), (1280, 649)):
+    desenhos.append(visao.chat_aberto(com_faixa_do_chat(
+        mundo_real.resize((largura, altura)))))
+confere(all(desenhos), f"o chat aberto desenhado é reconhecido em 4 telas ({desenhos})")
+
+
+def laco_jogando(vender_jogando=True, vip=True, segundos=1.5, parado=10.0, tela_do_jogo=None,
+                 vendas=(), sts_abre=True, trazer=1):
+    """O laço com você no Minecraft: o que o bot fez, em ordem. `vendas`: o que cada
+    ida ao /sts vende (True: vendeu, deixando vaga; False: nada para vender)."""
+    bot = coletor.Bot(False, respiro=0, vip=vip, vender_jogando=vender_jogando)
+    v = bot.vendedor
+    feito = []
+    vendas = list(vendas)
+
+    def tentar():
+        feito.append("sts")
+        if not sts_abre:
+            v.falhas += 1
+            return None
+        # vendeu: deixa vaga; sem Magikarp para vender, o time tem vagas (False) ou só
+        # outros Pokémon (None: nenhuma vaga)
+        resultado = vendas.pop(0) if vendas else None
+        v.vendeu, v.tem_vaga = bool(resultado), resultado is not None
+        v.proxima = time.time() + (3600 if v.vendeu else vendedor_sem_candidato)
+        v.ultima_venda = time.time() if v.vendeu else v.ultima_venda
+        return None
+
+    def reabastecer(guardar=()):
+        feito.append("pc")
+        return trazer
+
+    vendedor_sem_candidato = 0.05
+    bot.conferir_carteira = lambda: feito.append("carteira")
+    bot.rodada = lambda: feito.append("coleta")
+    bot.tentar_voltar = lambda: feito.append("home")
+    bot.reabastecer = reabastecer
+    v.tentar = tentar
+    v.proxima = 0.0
+    v.ultima_venda = 0.0
+    imagem = tela_do_jogo or mundo_real
+    copias = (fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo,
+              fundo.parado_ha, fundo.ver, visao.mira_visivel)
+    fundo.motivo_para_esperar = lambda: None if fundo.com_voce() else fundo.EM_USO
+    fundo.pausa_ao_perder_foco = lambda: False
+    fundo.soltar_tudo = lambda todas=False: None
+    fundo.parado_ha = lambda: parado
+    fundo.ver = lambda: imagem
+    visao.mira_visivel = lambda im: not visao.chat_aberto(im)
+    threading.Timer(segundos, bot.parar.set).start()
+    try:
+        bot._executar()
+    finally:
+        (fundo.motivo_para_esperar, fundo.pausa_ao_perder_foco, fundo.soltar_tudo,
+         fundo.parado_ha, fundo.ver, visao.mira_visivel) = copias
+    return bot, feito
+
+
+bot, feito = laco_jogando(vender_jogando=False)
+confere(feito == [] and "usando o Minecraft" in bot.estado,
+        f"sem a opção, com você no jogo o bot só espera ({feito}; {bot.estado!r})")
+bot, feito = laco_jogando(vendas=(True,))
+confere(feito == ["sts", "pc"] and bot.motivo_parada is None,
+        f"com a opção e VIP: vende e traz pelo /pc, sem /carteira, coleta nem /home ({feito})")
+bot, feito = laco_jogando(vip=False, vendas=(True,))
+confere(feito == ["sts"], f"sem VIP: vende o do time e não vai ao PC ({feito})")
+bot, feito = laco_jogando(vip=False, vendas=(None,))
+confere(feito == ["sts"] and bot.aguardando_magikarps
+        and bot.proxima_com_voce - time.time() > coletor.SEM_MAGIKARP_JOGANDO - 10
+        and "aguardando novos Magikarps" in bot.estado,
+        f"sem VIP e sem Magikarp para vender: aguarda e confere de novo em "
+        f"{coletor.SEM_MAGIKARP_JOGANDO // 60} min ({feito}; {bot.estado!r})")
+bot, feito = laco_jogando(vendas=(False,))
+confere(feito[:3] == ["sts", "pc", "sts"],
+        f"com VIP e sem Magikarp no time, com vaga: busca no PC e volta ao /sts ({feito})")
+bot, feito = laco_jogando(vendas=(False,), trazer=0)
+confere(feito == ["sts", "pc"] and bot.aguardando_magikarps,
+        f"com VIP e as caixas vazias: aguarda novos Magikarps ({feito}; {bot.estado!r})")
+bot, feito = laco_jogando(vendas=(None,))
+confere(feito == ["sts"] and bot.aguardando_magikarps,
+        f"com VIP e o time cheio da exploração (nenhum Magikarp): nada vendido nem trazido, "
+        f"aguarda ({feito})")
+bot, feito = laco_jogando(parado=0.5, vendas=(True,))
+confere(feito == [], f"você mexendo (menos de {coletor.PAUSA_SUA} s parado): não abre o "
+        f"/sts ({feito})")
+bot, feito = laco_jogando(tela_do_jogo=com_faixa_do_chat(mundo_real), vendas=(True,))
+confere(feito == [], f"você escrevendo no chat: não abre o /sts ({feito})")
+bot, feito = laco_jogando(sts_abre=False, segundos=4)
+confere(feito.count("sts") == coletor.FALHAS_JOGANDO and bot.vendedor.falhas == 0
+        and bot.motivo_parada is None
+        and bot.proxima_com_voce - time.time() > coletor.vendedor.TENTAR_DE_NOVO - 10,
+        f"o /sts que não abre com você jogando não conta para parar: depois de "
+        f"{coletor.FALHAS_JOGANDO}, espera 3 min ({feito})")
+
+# limpar_tela com você no jogo: sem mira e sem menu do bot, nada de Esc; a pausa é sua
+teclas = []
+copias = (fundo.ver, fundo.tecla, visao.mira_visivel)
+fundo.tecla = lambda nome, segundos=0.05: teclas.append(nome)
+visao.mira_visivel = lambda im: False
+try:
+    with fundo.mesmo_com_voce():
+        fundo.ver = lambda: mundo_real
+        limpa = fundo.limpar_tela()
+        fundo.ver = lambda: STS
+        try:
+            fundo._fechar_menus()
+        except fundo.Indisponivel:
+            pass
+        pausa_sua = False
+        fundo.ver = lambda: tela_desenhada(1920, 1009, 4, "pausa")
+        try:
+            fundo.limpar_tela()
+        except fundo.Indisponivel as erro:
+            pausa_sua = "pausa" in str(erro)
+finally:
+    fundo.ver, fundo.tecla, visao.mira_visivel = copias
+confere(limpa and teclas.count("esc") >= 1 and teclas[0] == "esc" and pausa_sua
+        and not fundo.com_voce(),
+        f"com você no jogo, limpar_tela só aperta Esc no /sts do bot ({teclas}) e não fecha "
+        "a sua pausa")
 
 print()
 print("TUDO CERTO" if not falhas else f"{len(falhas)} FALHA(S)")

@@ -23,7 +23,7 @@ relogio = [1000.0]
 vendedor.fundo = types.SimpleNamespace(
     ver=lambda: None, mover=lambda x, y: None, tecla=lambda n: None,
     escrever=lambda t: None, limpar_tela=lambda: True, tamanho=lambda: (1920, 1009),
-    clicar_esquerdo=lambda x, y: cliques.append(relogio[0]))
+    clicar_esquerdo=lambda x, y: cliques.append(relogio[0]), com_voce=lambda: False)
 bipes = []
 vendedor.ctypes = types.SimpleNamespace(windll=types.SimpleNamespace(
     kernel32=types.SimpleNamespace(Beep=lambda f, d: bipes.append(1))))

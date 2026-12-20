@@ -5,8 +5,13 @@ segundo monitor ou atrás de outras janelas (só não pode ser minimizado).
 Exige "pausar ao perder o foco" desligado (F3+P no jogo).
 
 Cada tecla, clique e imagem vai para a caixa-preta (gravador.py).
+
+Com você no Minecraft, o bot espera (EM_USO). A exceção é o "/sts enquanto você joga"
+do painel: dentro de `mesmo_com_voce()`, ele age com o jogo em foco (o coletor.py só
+entra ali numa pausa sua, sem menu nem chat aberto).
 """
 
+import contextlib
 import ctypes
 import re
 import sys
@@ -187,6 +192,45 @@ ESPERA_TELA_PRESA = 15
 PACIENCIA = 5 * 60
 _presa_desde = None  # desde quando nenhuma tentativa dá certo (None: deu na última)
 _presa_ate = 0.0     # até quando esperar antes de tentar de novo
+_com_voce = False    # dentro de mesmo_com_voce(): age com você no jogo
+# reconhece um menu que o bot abre (o /sts, o PC): com você no jogo, o bot só fecha esses
+# (o coletor.py preenche; aqui não dá para importar o vendedor.py nem o pc.py)
+menu_do_bot = None
+
+
+def com_voce():
+    """True dentro de mesmo_com_voce(): o bot agindo com você no jogo."""
+    return _com_voce
+
+
+@contextlib.contextmanager
+def mesmo_com_voce():
+    """Deixa o bot agir com o Minecraft em foco (você jogando), só dentro do `with`: o
+    /sts enquanto você joga."""
+    global _com_voce
+    _com_voce = True
+    try:
+        yield
+    finally:
+        _com_voce = False
+
+
+def em_uso():
+    """True se o Minecraft é a janela em foco (você está jogando)."""
+    hwnd = _janela()
+    return bool(hwnd) and user32.GetForegroundWindow() == hwnd
+
+
+def parado_ha():
+    """Há quantos segundos você não mexe no teclado nem no mouse (de verdade). Só lê.
+    As mensagens do bot para o jogo não contam. Com um botão do mouse apertado (você
+    quebrando um bloco, por exemplo), 0."""
+    if any(user32.GetAsyncKeyState(botao) & 0x8000 for botao in (1, 2, 4)):
+        return 0.0
+    entrada = _UltimaEntrada(ctypes.sizeof(_UltimaEntrada), 0)
+    if not user32.GetLastInputInfo(ctypes.byref(entrada)):
+        return 0.0
+    return ((kernel32.GetTickCount() - entrada.dwTime) & 0xFFFFFFFF) / 1000
 
 
 def motivo_para_esperar():
@@ -199,7 +243,7 @@ def motivo_para_esperar():
         # em tela cheia (F11), o jogo se minimiza quando você troca de janela
         return ("o Minecraft está minimizado (em tela cheia, F11, ele se minimiza quando "
                 "você troca de janela: use a janela maximizada)")
-    if user32.GetForegroundWindow() == hwnd:
+    if user32.GetForegroundWindow() == hwnd and not _com_voce:
         return EM_USO
     if time.time() < _presa_ate:
         return TELA_PRESA
@@ -459,6 +503,9 @@ def _fechar_menus():
     for tentativa in range(1, 7):
         imagem = ver()
         qual = visao.qual_tela(imagem)
+        if qual == "pausa" and _com_voce:
+            # com você no jogo, o bot não abre a pausa: ela é sua
+            raise Indisponivel("o menu de pausa está aberto")
         if qual == "pausa":
             pausas += 1
             if pausas > 2:
@@ -480,6 +527,12 @@ def _fechar_menus():
         if visao.mira_visivel(imagem):
             gravador.evento(f"limpar tela ({tentativa}): mira vista "
                             f"(erro {erro:.0f}, contraste {contraste:.0f})", rotulo=False)
+            return True
+        if _com_voce and not (menu_do_bot and menu_do_bot(imagem)):
+            # com você no jogo, o Esc abriria a sua pausa ou fecharia um menu seu: o bot
+            # só fecha o /sts e o PC, que ele mesmo abre
+            gravador.evento(f"limpar tela ({tentativa}): sem mira, mas nenhum menu do bot "
+                            "aberto: com você no jogo, não aperto Esc")
             return True
         gravador.evento(f"limpar tela ({tentativa}): sem mira (erro {erro:.0f}, contraste "
                         f"{contraste:.0f}) e sem pausa: Esc para ver o que acontece")

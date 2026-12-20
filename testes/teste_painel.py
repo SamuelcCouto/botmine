@@ -254,6 +254,17 @@ def passo5(_):
     resultados.append(ok)
     relatar(f"{'ok' if ok else 'FALHOU'}: só vender e vender os 100% no bot ligado: "
             f"{p.bot.so_vender}, {p.bot.vendedor.vender_100}; guardado {guardado}")
+    # o /sts enquanto você joga: vale no bot ligado e fica guardado; desmarcado, volta
+    p.vender_jogando.set(True)
+    p._mudou_vender_jogando()
+    ligado = p.bot.vender_jogando and painel._preferencias().get("vender_jogando") is True
+    p.vender_jogando.set(False)
+    p._mudou_vender_jogando()
+    ok = (ligado and not p.bot.vender_jogando
+          and painel._preferencias().get("vender_jogando") is False)
+    resultados.append(ok)
+    relatar(f"{'ok' if ok else 'FALHOU'}: /sts enquanto você joga marcado e desmarcado no "
+            f"bot ligado (marcado: {ligado}; agora {p.bot.vender_jogando})")
     # sem VIP e só vendendo, o painel avisa que o personagem fica de frente para o PC:
     # cancelado, nada muda
     avisos = []
